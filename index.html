@@ -291,7 +291,7 @@ details summary { cursor: pointer; font-weight: 600; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=20261130114924"></script>
+<script src="config.js?v=20261130115234"></script>
 <script>
 (() => {
   const MAGS = ["m1", "m2", "m3", "m4"];
@@ -660,6 +660,7 @@ details summary { cursor: pointer; font-weight: 600; }
       <div class="q">${esc(c.quantite || 1)}<small>×</small></div>
       <div class="pr">${unseen ? `<span class="new-badge">Nouveau</span> ` : ""}<span class="prod">${esc(c.produit)}</span> <span class="fourn">${esc(c.marque)}</span>
         <small>${c.reference ? "réf. " + esc(c.reference) + " · " : ""}${c.codeBarres ? "▥ " + esc(c.codeBarres) + " · " : ""}N° ${shortId(c.id)}${c.fournisseurMagasin ? " · envoyé à " + esc(nom(c.fournisseurMagasin)) : ""}${c.majLe && c.statut !== "envoyee" ? " · " + esc(ST[c.statut]?.s || "") + " le " + fmt(c.majLe) : ""}${c.clientPrevenu ? " · client prévenu ✓" : ""}</small>
+        ${enReliquat(c) ? `<div class="note" style="margin-top:4px;color:var(--s-commandee);font-weight:600">${esc(reliquatTxt(c))}</div>` : ""}
         ${c.noteCentrale ? `<div class="note central" style="margin-top:4px"><b>${c.fournisseurMagasin ? "Info" : "Centrale"} :</b> ${esc(c.noteCentrale)}</div>` : ""}</div>
       <div class="st">${pill(c.statut, c)}</div>
       <div class="acts">${acts.join("")}</div>
@@ -823,7 +824,7 @@ details summary { cursor: pointer; font-weight: 600; }
     return `<div class="line" style="border-left:4px solid var(--${c.magasin})">
       <div>${!ro && c.statut === "envoyee" ? `<input type="checkbox" aria-label="Sélectionner" data-act="sel" data-id="${c.id}" ${state.selected.has(c.id) ? "checked" : ""}>` : ""}</div>
       <div style="min-width:0">${otherSide}<div class="muted" style="font-size:.82rem">${esc(clientNom(c))}${c.telephone ? " · " + esc(c.telephone) : ""}${c.vendeur ? " · vendeur " + esc(c.vendeur) : ""} · ${c.dateCommande ? fmtDay(c.dateCommande) : fmt(c.creeLe)}</div></div>
-      <div class="c-prod" style="min-width:0"><span class="prod">${esc(c.produit)}</span> ${c.reference ? `<span class="ref">${esc(c.reference)}</span>` : ""} ${c.codeBarres ? `<span class="ref" title="Code-barres">▥ ${esc(c.codeBarres)}</span>` : ""}${c.note ? `<div class="muted" style="font-size:.82rem">${esc(c.note)}</div>` : ""}${c.noteCentrale ? `<div style="font-size:.82rem;color:var(--s-manquant)">${esc(c.noteCentrale)}</div>` : ""}</div>
+      <div class="c-prod" style="min-width:0"><span class="prod">${esc(c.produit)}</span> ${c.reference ? `<span class="ref">${esc(c.reference)}</span>` : ""} ${c.codeBarres ? `<span class="ref" title="Code-barres">▥ ${esc(c.codeBarres)}</span>` : ""}${c.note ? `<div class="muted" style="font-size:.82rem">${esc(c.note)}</div>` : ""}${c.noteCentrale ? `<div style="font-size:.82rem;color:var(--s-manquant)">${esc(c.noteCentrale)}</div>` : ""}${enReliquat(c) ? `<div style="font-size:.82rem;color:var(--s-commandee);font-weight:600">${esc(reliquatTxt(c))}</div>` : ""}</div>
       <div class="c-qte qte">× ${esc(c.quantite || 1)}</div>
       <div class="c-st">${pill(c.statut, c)}${enRetard(c) ? `<div style="font-size:.75rem;margin-top:3px;color:var(--s-manquant);font-weight:600">En retard : ${ageJours(c)} jours</div>` : ""}${c.statut !== "envoyee" && c.vuParMagasin === false ? `<div class="muted" style="font-size:.75rem;margin-top:3px">pas encore vu par le magasin</div>` : ""}</div>
       <div class="acts">${acts.join("")}</div>
@@ -1154,8 +1155,8 @@ details summary { cursor: pointer; font-weight: 600; }
     switch (act) {
       case "vue": state.vueTous = b.dataset.v === "tous"; state.vuePrep = b.dataset.v === "prep"; state.vueJournal = b.dataset.v === "journal"; if (VOIT_TOUT.includes(state.route)) try { localStorage.setItem("cmd-vue", b.dataset.v); } catch {} state.selected.clear(); render(); window.scrollTo(0, 0); break;
       case "prepmag": state.prepMag = b.dataset.v || ""; state.prepConfirm = false; try { localStorage.setItem("cmd-prep-mag", state.prepMag); } catch {} render(); window.scrollTo(0, 0); break;
-      case "preptog": if (c) prepSet(c, prepN(c) >= qte(c) ? 0 : qte(c)); break;
-      case "prepplus": if (c) prepSet(c, Math.min(qte(c), prepN(c) + 1)); break;
+      case "preptog": if (c) prepSet(c, prepN(c) >= resteQ(c) ? 0 : resteQ(c)); break;
+      case "prepplus": if (c) prepSet(c, Math.min(resteQ(c), prepN(c) + 1)); break;
       case "prepmoins": if (c) prepSet(c, Math.max(0, prepN(c) - 1)); break;
       case "prepscan": ouvrirScanner(); break;
       case "jopen": { const j = jById(id); if (j) ouvrirFichier(j, b); break; }
@@ -1331,11 +1332,17 @@ details summary { cursor: pointer; font-weight: 600; }
   // Chaque article coché est enregistré sur la commande (prepN = quantité mise dans le colis), visible sur tous les téléphones.
   // « Colis terminé » range les articles cochés (colisLe) ; le statut de la commande ne change pas.
   const qte = (c) => Math.max(1, Number(c.quantite) || 1);
-  const prepN = (c) => Math.min(qte(c), Math.max(0, Number(c.prepN) || 0));
+  // Reliquat (demande de Marvin 30/11) : si Colomiers n'a qu'une partie de la quantité, le colis part avec ce qu'il y a
+  // (envoyeN = quantité déjà partie) et le reste attend en reliquat sur la même commande.
+  const envoyeN = (c) => Math.min(qte(c), Math.max(0, Number(c.envoyeN) || 0));
+  const resteQ = (c) => Math.max(0, qte(c) - envoyeN(c));
+  const prepN = (c) => Math.min(resteQ(c), Math.max(0, Number(c.prepN) || 0));
+  const enReliquat = (c) => envoyeN(c) > 0 && resteQ(c) > 0 && !c.colisLe;
+  const reliquatTxt = (c) => enReliquat(c) ? `Reliquat : ${resteQ(c)} à envoyer (${envoyeN(c)} déjà envoyé${envoyeN(c) > 1 ? "s" : ""} sur ${qte(c)})` : "";
   const PREP_MAGS = ["m2", "m3", "m4", "m1"];
   const aPreparer = (m) => state.commandes.filter((c) => (!m || c.magasin === m) && pourCentrale(c) && !c.colisLe && !c.clientPrevenu && (c.statut === "recue" || c.statut === "commandee"));
-  const dansColis = (c) => prepN(c) >= qte(c);
-  const arrive = (c) => c.statut === "recue" || prepN(c) > 0;
+  const dansColis = (c) => prepN(c) >= resteQ(c);
+  const arrive = (c) => (c.statut === "recue" && !enReliquat(c)) || prepN(c) > 0;
   const triPrep = (a, b) => brandKey(a.marque).localeCompare(brandKey(b.marque), "fr") || String(a.produit).localeCompare(String(b.produit), "fr") || String(a.dateCommande || a.creeLe).localeCompare(String(b.dateCommande || b.creeLe));
   let flashId = "";
 
@@ -1346,25 +1353,44 @@ details summary { cursor: pointer; font-weight: 600; }
     catch (e) { console.error(e); toast(e && e.code === "permission-denied" ? "Action non autorisée pour ce compte." : "Pas enregistré : vérifiez la connexion."); }
   }
   async function terminerColis() {
-    const m = state.prepMag, its = aPreparer(m).filter(dansColis);
+    const m = state.prepMag, its = aPreparer(m).filter((c) => prepN(c) > 0);
     if (!its.length) return;
     const now = new Date().toISOString();
+    const nbRel = its.filter((c) => !dansColis(c)).length;
     state.prepConfirm = false;
-    await guard(async () => { const batch = state.db.batch(); its.forEach((c) => batch.update(state.db.collection("commandes").doc(c.id), { colisLe: now })); await batch.commit(); }, `Colis ${nom(m)} terminé : ${its.length} ligne${its.length > 1 ? "s" : ""}`);
+    await guard(async () => {
+      const batch = state.db.batch();
+      its.forEach((c) => {
+        const n = prepN(c), env = envoyeN(c) + n, colis = [...(Array.isArray(c.colis) ? c.colis : []), { le: now, n }];
+        // Tout est parti : la commande quitte la préparation. Sinon le manquant reste en reliquat.
+        batch.update(state.db.collection("commandes").doc(c.id), env >= qte(c) ? { colisLe: now, envoyeN: env, prepN: 0, colis } : { envoyeN: env, prepN: 0, colis, prepLe: now });
+      });
+      await batch.commit();
+    }, `Colis ${nom(m)} terminé : ${its.length} ligne${its.length > 1 ? "s" : ""}${nbRel ? ` · ${nbRel} en reliquat` : ""}`);
   }
+  const colisDe = (c) => (Array.isArray(c.colis) && c.colis.length ? c.colis : c.colisLe ? [{ le: c.colisLe, n: Number(c.prepN) || qte(c) }] : []);
   async function annulerColis(le) {
-    const its = state.commandes.filter((c) => c.magasin === state.prepMag && c.colisLe === le);
-    await guard(async () => { const batch = state.db.batch(); its.forEach((c) => batch.update(state.db.collection("commandes").doc(c.id), { colisLe: firebase.firestore.FieldValue.delete() })); await batch.commit(); }, "Colis rouvert");
+    const its = state.commandes.filter((c) => c.magasin === state.prepMag && colisDe(c).some((x) => x.le === le));
+    await guard(async () => {
+      const batch = state.db.batch();
+      its.forEach((c) => {
+        const ent = colisDe(c).find((x) => x.le === le), n = Number(ent.n) || 0;
+        const d = { colis: colisDe(c).filter((x) => x.le !== le), envoyeN: Math.max(0, envoyeN(c) - n), prepN: n };
+        if (c.colisLe) d.colisLe = firebase.firestore.FieldValue.delete();
+        batch.update(state.db.collection("commandes").doc(c.id), d);
+      });
+      await batch.commit();
+    }, "Colis rouvert");
   }
 
   function prepLine(c) {
-    const n = prepN(c), q = qte(c), ok = n >= q, part = n > 0 && !ok;
+    const n = prepN(c), q = resteQ(c), ok = n >= q, part = n > 0 && !ok;
     const step = q > 1 ? `<div class="prep-step"><button data-act="prepmoins" data-id="${c.id}" aria-label="Retirer un" ${n ? "" : "disabled"}>−</button><b>${n}/${q}</b><button data-act="prepplus" data-id="${c.id}" aria-label="Ajouter un" ${ok ? "disabled" : ""}>+</button></div>` : "";
     return `<div class="prep-line ${ok ? "ok" : part ? "part" : ""} ${flashId === c.id ? "flash" : ""}" data-act="preptog" data-id="${c.id}" role="checkbox" aria-checked="${ok}" tabindex="0">
       <div class="box">${ok ? "✓" : part ? n + "/" + q : ""}</div>
       <div style="min-width:0"><div class="d"><span class="q">${q}×</span>${esc(c.produit)}</div>
         <small>${c.reference ? `<span class="ref">${esc(c.reference)}</span> · ` : ""}${c.codeBarres ? `<span class="ref">▥ ${esc(c.codeBarres)}</span> · ` : ""}${esc(clientNom(c))}</small>
-        ${c.note ? `<small>${esc(c.note)}</small>` : ""}</div>
+        ${c.note ? `<small>${esc(c.note)}</small>` : ""}${enReliquat(c) ? `<small style="color:var(--s-commandee);font-weight:700">${esc(reliquatTxt(c))}</small>` : ""}${part ? `<small style="color:var(--s-commandee);font-weight:600">Il en manque ${q - n} : ${q - n > 1 ? "ils resteront" : "il restera"} en reliquat</small>` : ""}</div>
       ${step}
     </div>`;
   }
@@ -1392,9 +1418,11 @@ details summary { cursor: pointer; font-weight: 600; }
     }
     const its = aPreparer(m);
     const ok = its.filter(dansColis), reste = its.filter((c) => !dansColis(c));
-    const arr = reste.filter(arrive), att = reste.filter((c) => !arrive(c));
+    const arr = reste.filter(arrive), att = reste.filter((c) => !arrive(c) && !enReliquat(c)), rel = reste.filter((c) => !arrive(c) && enReliquat(c));
+    const partiels = arr.filter((c) => prepN(c) > 0), aFermer = ok.length + partiels.length;
     const tot = ok.length + arr.length, pct = tot ? Math.round((ok.length / tot) * 100) : 0;
-    const finis = [...new Set(state.commandes.filter((c) => c.magasin === m && c.colisLe && String(c.colisLe).slice(0, 10) >= new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10)).map((c) => c.colisLe))].sort().reverse().slice(0, 5);
+    const depuis = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+    const finis = [...new Set(state.commandes.filter((c) => c.magasin === m).flatMap((c) => colisDe(c).map((x) => x.le)).filter((le) => String(le).slice(0, 10) >= depuis))].sort().reverse().slice(0, 5);
     return `<div class="prep-head">
         <div class="prep-title"><button data-act="prepmag" data-v="" aria-label="Changer de magasin" style="font-size:1.1rem;padding:10px 14px">←</button><h1><span class="mdot" style="background:var(--${m});width:14px;height:14px"></span>Colis ${esc(nom(m))}</h1><b style="font-family:var(--f-display);font-size:1.2rem">${ok.length}/${tot}</b></div>
         <div class="prep-prog" aria-hidden="true"><span style="width:${pct}%;background:var(--${m})"></span></div>
@@ -1403,9 +1431,10 @@ details summary { cursor: pointer; font-weight: 600; }
       ${tape}
       ${jPrepBloc(m)}
       ${arr.length ? `<div class="prep-sec">À mettre dans le colis (${arr.length})</div>${prepBloc(arr)}` : !ok.length ? `<div class="empty"><h3>Rien à préparer pour ${esc(nom(m))}</h3><p>Les articles apparaissent ici quand la centrale les marque « Reçue ».</p></div>` : ""}
-      ${ok.length ? `<div class="prep-sec">✓ Dans le colis (${ok.length})</div>${prepBloc(ok)}
-        ${state.prepConfirm ? `<div class="panel" style="display:grid;gap:10px;border-color:var(--s-recue)"><b>Fermer le colis avec ${ok.length} ligne${ok.length > 1 ? "s" : ""} ?</b><span class="muted">Les articles cochés disparaissent de la liste. On peut annuler juste après.</span><button class="prep-done" data-act="prepokfin" ${state.busy ? "disabled" : ""}>Oui, colis terminé</button><button data-act="prepnofin">Non, continuer</button></div>`
-          : `<button class="prep-done" data-act="prepfin">✅ Colis terminé (${ok.length})</button>`}` : ""}
+      ${ok.length ? `<div class="prep-sec">✓ Dans le colis (${ok.length})</div>${prepBloc(ok)}` : ""}
+      ${aFermer ? (state.prepConfirm ? `<div class="panel" style="display:grid;gap:10px;border-color:var(--s-recue)"><b>Fermer le colis avec ${aFermer} ligne${aFermer > 1 ? "s" : ""} ?</b>${partiels.length ? `<span style="color:var(--s-commandee);font-weight:600">${partiels.length} article${partiels.length > 1 ? "s" : ""} incomplet${partiels.length > 1 ? "s" : ""} : ce qui manque reste en reliquat pour un prochain colis.</span>` : ""}<span class="muted">Les articles envoyés disparaissent de la liste. On peut annuler juste après.</span><button class="prep-done" data-act="prepokfin" ${state.busy ? "disabled" : ""}>Oui, colis terminé</button><button data-act="prepnofin">Non, continuer</button></div>`
+          : `<button class="prep-done" data-act="prepfin">✅ Colis terminé (${aFermer})${partiels.length ? ` · ${partiels.length} en reliquat` : ""}</button>`) : ""}
+      ${rel.length ? `<div class="prep-sec" style="color:var(--s-commandee)">Reliquats à envoyer plus tard (${rel.length})</div><p class="muted" style="margin:0 2px">Quand l'article arrive, cochez-le ou scannez-le : il repasse dans le colis.</p>${prepBloc(rel)}` : ""}
       ${att.length ? `<details class="panel"><summary>Commandés, pas encore arrivés (${att.length})</summary><p class="muted" style="margin:8px 0">Si l'article est là quand même, cochez-le ou scannez-le.</p>${prepBloc(att)}</details>` : ""}
       ${finis.length ? `<details class="panel"><summary>Colis terminés récemment (${finis.length})</summary><div style="display:grid;gap:8px;margin-top:10px">${finis.map((le) => { const n = state.commandes.filter((c) => c.magasin === m && c.colisLe === le).length; return `<div class="row spread"><span>${esc(fmt(le))} · ${n} ligne${n > 1 ? "s" : ""}</span><button class="ghost" data-act="prepundo" data-v="${esc(le)}">Rouvrir</button></div>`; }).join("")}</div></details>` : ""}`;
   }
@@ -1417,7 +1446,7 @@ details summary { cursor: pointer; font-weight: 600; }
     const cat = chercheArticle("", cb);
     const memeArticle = (c) => cbKey(c.codeBarres) === cb || (cat && cat.reference && refKey(c.reference) === refKey(cat.reference) && (!c.marque || !cat.marque || brandKey(c.marque) === brandKey(cat.marque)));
     const tri = (a, b) => (arrive(b) - arrive(a)) || String(a.dateCommande || a.creeLe).localeCompare(String(b.dateCommande || b.creeLe));
-    const libre = (c) => prepN(c) < qte(c);
+    const libre = (c) => prepN(c) < resteQ(c);
     const m = state.prepMag;
     const tous = aPreparer("").filter(memeArticle);
     const ici = (m ? tous.filter((c) => c.magasin === m) : tous).filter(libre).sort(tri);
@@ -1425,7 +1454,7 @@ details summary { cursor: pointer; font-weight: 600; }
     if (ici.length) {
       const c = ici[0], n = prepN(c) + 1;
       prepSet(c, n);
-      return { k: "ok", t: (m ? "" : "→ " + nom(c.magasin) + " · ") + `${n}/${qte(c)} ${c.produit}`, p: clientNom(c) + (m ? "" : " · mis dans le colis " + nom(c.magasin)) + (ici.length > 1 ? ` · encore ${ici.reduce((s, x) => s + qte(x) - prepN(x), 0) - 1} à mettre` : n < qte(c) ? ` · encore ${qte(c) - n} à mettre` : ""), mag: c.magasin };
+      return { k: "ok", t: (m ? "" : "→ " + nom(c.magasin) + " · ") + `${n}/${resteQ(c)} ${c.produit}`, p: clientNom(c) + (m ? "" : " · mis dans le colis " + nom(c.magasin)) + (ici.length > 1 ? ` · encore ${ici.reduce((s, x) => s + resteQ(x) - prepN(x), 0) - 1} à mettre` : n < resteQ(c) ? ` · encore ${resteQ(c) - n} à mettre` : ""), mag: c.magasin };
     }
     const ailleurs = tous.filter(libre).filter((c) => c.magasin !== m);
     if (m && ailleurs.length) {
@@ -1522,7 +1551,7 @@ details summary { cursor: pointer; font-weight: 600; }
   window.addEventListener("popstate", () => { if (document.getElementById("scanner")) fermerScanner(); });
 
   // Mise à jour automatique : si une nouvelle version est en ligne, la page se recharge (contourne le cache de l'iPad).
-  const VERSION = "20261130114924";
+  const VERSION = "20261130115234";
   async function verifierVersion() {
     try {
       const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
