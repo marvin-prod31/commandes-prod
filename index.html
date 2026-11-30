@@ -201,6 +201,56 @@ form.new .c2 { grid-column: span 2; } form.new .c3 { grid-column: span 3; } form
 .settings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 720px) { .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 details summary { cursor: pointer; font-weight: 600; }
+/* Écran Préparation (demande de Marvin 30/11) : téléphones Android des préparatrices de Colomiers, gros boutons. */
+.prep-mags { display: grid; gap: 12px; }
+.prep-mag { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 14px; align-items: center; text-align: left; padding: 18px 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); }
+.prep-mag .bar { align-self: stretch; border-radius: 7px; }
+.prep-mag .nm { font-family: var(--f-display); font-weight: 800; font-size: 1.3rem; }
+.prep-mag .sub { color: var(--muted); font-weight: 500; font-size: .9rem; }
+.prep-mag .big { font-family: var(--f-display); font-weight: 800; font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+.prep-scan { width: 100%; font-size: 1.2rem; padding: 18px; border-radius: 14px; background: var(--fg); color: #fff; border-color: var(--fg); display: flex; justify-content: center; align-items: center; gap: 10px; }
+.prep-head { display: grid; gap: 10px; }
+.prep-title { display: flex; align-items: center; gap: 10px; }
+.prep-title h1 { flex: 1; min-width: 0; font-size: 1.35rem; }
+.prep-prog { height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+.prep-prog span { display: block; height: 100%; background: var(--s-recue); transition: width .2s; }
+.prep-sec { font-family: var(--f-display); font-weight: 700; font-size: .95rem; color: var(--muted); margin: 8px 2px 0; }
+.prep-four { padding: 8px 14px; font-family: var(--f-display); font-weight: 700; font-size: .85rem; letter-spacing: .04em; color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); border-top: 1px solid var(--line); }
+.prep-four:first-child { border-top: 0; }
+.prep-list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.prep-line { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.prep-line:first-child { border-top: 0; }
+.prep-line .box { width: 44px; height: 44px; border-radius: 10px; border: 3px solid var(--line); display: grid; place-items: center; font-size: 1.6rem; font-weight: 800; color: #fff; background: var(--surface); }
+.prep-line.ok { background: var(--s-recue-bg); }
+.prep-line.ok .box { background: var(--s-recue); border-color: var(--s-recue); }
+.prep-line.part .box { border-color: var(--s-commandee); color: var(--s-commandee); font-size: .95rem; }
+.prep-line.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { from { background: #fff4b0; } }
+.prep-line .d { font-weight: 700; font-size: 1.05rem; line-height: 1.3; }
+.prep-line .d .q { font-family: var(--f-display); font-weight: 800; font-size: 1.25rem; margin-right: 4px; }
+.prep-line small { display: block; color: var(--muted); font-size: .82rem; margin-top: 3px; }
+.prep-line .ref { font-size: .78rem; }
+.prep-step { display: flex; align-items: center; gap: 4px; }
+.prep-step button { width: 42px; height: 42px; padding: 0; font-size: 1.3rem; border-radius: 10px; }
+.prep-step b { min-width: 42px; text-align: center; font-family: var(--f-display); font-size: 1.05rem; }
+.prep-done { width: 100%; font-size: 1.15rem; padding: 16px; border-radius: 14px; background: var(--s-recue); color: #fff; border-color: var(--s-recue); }
+.prep-type { display: flex; gap: 8px; }
+.prep-type input { font-size: 1.05rem; padding: 12px; }
+/* Fenêtre du scanner (hors de #app pour ne pas être redessinée à chaque mise à jour). */
+#scanner { position: fixed; inset: 0; z-index: 30; background: #000; display: grid; grid-template-rows: auto 1fr auto; color: #fff; }
+#scanner .sc-top { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px; }
+#scanner .sc-top b { flex: 1; font-family: var(--f-display); font-size: 1.1rem; }
+#scanner .sc-top button { background: rgba(255,255,255,.15); color: #fff; border: 0; font-size: 1rem; padding: 12px 16px; border-radius: 10px; }
+#scanner .sc-cam { position: relative; overflow: hidden; }
+#scanner video { width: 100%; height: 100%; object-fit: cover; }
+#scanner .sc-frame { position: absolute; left: 8%; right: 8%; top: 32%; bottom: 32%; border: 3px solid rgba(255,255,255,.85); border-radius: 14px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.35); }
+#scanner .sc-frame::after { content: ""; position: absolute; left: 6%; right: 6%; top: 50%; height: 2px; background: #ff3b30; }
+#scanner .sc-res { padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); min-height: 140px; display: grid; gap: 6px; align-content: start; background: #17212b; font-size: 1.05rem; }
+#scanner .sc-res.ok { background: var(--s-recue); }
+#scanner .sc-res.warn { background: #b45309; }
+#scanner .sc-res.bad { background: var(--s-manquant); }
+#scanner .sc-res .t { font-family: var(--f-display); font-weight: 800; font-size: 1.35rem; line-height: 1.2; }
+#scanner .sc-res .p { opacity: .92; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 
@@ -220,7 +270,7 @@ details summary { cursor: pointer; font-weight: 600; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=20261127103424"></script>
+<script src="config.js?v=20261130112933"></script>
 <script>
 (() => {
   const MAGS = ["m1", "m2", "m3", "m4"];
@@ -239,7 +289,7 @@ details summary { cursor: pointer; font-weight: 600; }
     db: null, readonly: false, loaded: false, failed: "",
     commandes: [], noms: { ...DEFAULT_NOMS },
     route: "", magFilter: "actives", cFilter: "envoyee", cGroup: "marque", cSearch: "",
-    selected: new Set(), mSearch: "", artQ: "", manuelArt: false, ma: {}, donFor: null, missingFor: null, confirmDel: null, busy: false, settingsOpen: false, vendeurs: {}, vNew: "", editId: null, editDraft: {}, extraArts: [], manuel: false, xFour: "", demandes: [], aEnvoyer: [], vueTous: false, articles: {},
+    selected: new Set(), mSearch: "", artQ: "", manuelArt: false, ma: {}, donFor: null, missingFor: null, confirmDel: null, busy: false, settingsOpen: false, vendeurs: {}, vNew: "", editId: null, editDraft: {}, extraArts: [], manuel: false, xFour: "", demandes: [], aEnvoyer: [], vueTous: false, vuePrep: false, prepMag: "", prepConfirm: false, prepTape: "", articles: {},
   };
   const $ = (s) => document.querySelector(s);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -288,10 +338,12 @@ details summary { cursor: pointer; font-weight: 600; }
     state.db = firebase.firestore();
     state.auth.onAuthStateChanged((u) => {
       unsubs.forEach((f) => f()); unsubs = [];
-      state.commandes = []; state.demandes = []; state.aEnvoyer = []; state.loaded = false; state.failed = ""; state.vueTous = false;
+      state.commandes = []; state.demandes = []; state.aEnvoyer = []; state.loaded = false; state.failed = ""; state.vueTous = false; state.vuePrep = false;
       state.route = u ? (ROLE_PAR_EMAIL[(u.email || "").toLowerCase()] || "inconnu") : "";
       render();
       if (u && state.route !== "inconnu") listen();
+      // Les téléphones des préparatrices rouvrent directement l'écran Préparation.
+      if (VOIT_TOUT.includes(state.route)) { try { state.vuePrep = localStorage.getItem("cmd-vue") === "prep"; state.prepMag = localStorage.getItem("cmd-prep-mag") || ""; } catch {} render(); }
     });
   }
 
@@ -371,7 +423,8 @@ details summary { cursor: pointer; font-weight: 600; }
     let selStart = null, selEnd = null; try { if (focusId) { selStart = ae.selectionStart; selEnd = ae.selectionEnd; } } catch {}
     const nomsVals = {}; document.querySelectorAll("#noms input").forEach((i) => (nomsVals[i.id] = i.value));
     const missVal = $("#miss-note") ? $("#miss-note").value : "";
-    app.innerHTML = r === "centrale" ? centralView() : (state.vueTous && VOIT_TOUT.includes(r)) ? centralView(true) : storeView(r);
+    app.innerHTML = r === "centrale" ? centralView() : (state.vuePrep && VOIT_TOUT.includes(r)) ? prepView() : (state.vueTous && VOIT_TOUT.includes(r)) ? centralView(true) : storeView(r);
+    try { document.documentElement.style.setProperty("--hdr", document.querySelector("header.top").offsetHeight + "px"); } catch {}
     if (r !== "centrale") { restoreDraft(); syncAutre(); appliquerVerrou(); }
     const vp = $("#vendeurs-panel"); if (vp) { vp.open = !!state.vendeursOpen; vp.addEventListener("toggle", () => (state.vendeursOpen = vp.open)); }
     const det = $("#settings"); if (det) { det.open = state.settingsOpen; det.addEventListener("toggle", () => (state.settingsOpen = det.open)); }
@@ -384,7 +437,8 @@ details summary { cursor: pointer; font-weight: 600; }
     const r = state.route;
     if (!r || r === "inconnu") { $("#roles").innerHTML = ""; return; }
     const label = r === "centrale" ? "Centrale d'achat" : nom(r);
-    const vues = VOIT_TOUT.includes(r) ? `<div class="tabs"><button class="${state.vueTous ? "" : "on"}" data-act="vue" data-v="">Mon magasin</button><button class="${state.vueTous ? "on" : ""}" data-act="vue" data-v="tous">Tous les magasins</button></div>` : "";
+    const v = state.vuePrep ? "prep" : state.vueTous ? "tous" : "";
+    const vues = VOIT_TOUT.includes(r) ? `<div class="tabs">${[["", "Mon magasin"], ["tous", "Tous les magasins"], ["prep", "📦 Préparation"]].map(([k, l]) => `<button class="${v === k ? "on" : ""}" data-act="vue" data-v="${k}">${l}</button>`).join("")}</div>` : "";
     $("#roles").innerHTML = `<span class="who">Connecté : <b>${esc(label)}</b></span>${vues}<button class="ghost" data-act="logout">Se déconnecter</button>`;
   }
 
@@ -931,6 +985,7 @@ details summary { cursor: pointer; font-weight: 600; }
   });
   document.addEventListener("input", (e) => {
     if (e.target.id === "v-new") state.vNew = e.target.value;
+    if (e.target.id === "prep-cb") state.prepTape = e.target.value;
     if (e.target.closest("#editform") && e.target.name) state.editDraft[e.target.name] = e.target.value;
     if (e.target.id === "f-ref") autofillFromRef(e.target);
     if (e.target.id === "f-cb") autofillFromCb(e.target);
@@ -954,6 +1009,11 @@ details summary { cursor: pointer; font-weight: 600; }
   document.addEventListener("submit", (e) => {
     e.preventDefault();
     const f = e.target;
+    if (f.id === "prep-type") {
+      const r = prepCode(f.querySelector("#prep-cb").value);
+      if (r) { toast((r.k === "ok" ? "✓ " : "⚠ ") + r.t); bip(r.k === "ok"); state.prepTape = ""; f.querySelector("#prep-cb").value = ""; render(); }
+      return;
+    }
     if (f.id === "newform") {
       const d = {}; DRAFT_FIELDS.forEach((k) => (d[k] = norm(f.elements[k].value)));
       if (d.vendeur === "__autre") d.vendeur = d.vendeurAutre;
@@ -1044,7 +1104,16 @@ details summary { cursor: pointer; font-weight: 600; }
     const b = e.target.closest("[data-act]"); if (!b || b.dataset.act === "sel") return;
     const act = b.dataset.act, id = b.dataset.id, c = id ? byId(id) : null;
     switch (act) {
-      case "vue": state.vueTous = !!b.dataset.v; state.selected.clear(); render(); break;
+      case "vue": state.vueTous = b.dataset.v === "tous"; state.vuePrep = b.dataset.v === "prep"; try { localStorage.setItem("cmd-vue", b.dataset.v); } catch {} state.selected.clear(); render(); window.scrollTo(0, 0); break;
+      case "prepmag": state.prepMag = b.dataset.v || ""; state.prepConfirm = false; try { localStorage.setItem("cmd-prep-mag", state.prepMag); } catch {} render(); window.scrollTo(0, 0); break;
+      case "preptog": if (c) prepSet(c, prepN(c) >= qte(c) ? 0 : qte(c)); break;
+      case "prepplus": if (c) prepSet(c, Math.min(qte(c), prepN(c) + 1)); break;
+      case "prepmoins": if (c) prepSet(c, Math.max(0, prepN(c) - 1)); break;
+      case "prepscan": ouvrirScanner(); break;
+      case "prepfin": state.prepConfirm = true; render(); break;
+      case "prepnofin": state.prepConfirm = false; render(); break;
+      case "prepokfin": terminerColis(); break;
+      case "prepundo": annulerColis(b.dataset.v); break;
       case "notifs": try { Notification.requestPermission().then(() => render()); } catch {} break;
       case "oui": if (c && c.statut === "envoyee" && c.fournisseurMagasin === state.route) guard(() => changeStatus(c, "commandee", { noteCentrale: "Envoyé par " + nom(state.route) + "." }), nom(c.magasin) + " est prévenu que vous l'envoyez"); break;
       case "non": if (c && c.statut === "envoyee" && c.fournisseurMagasin === state.route) guard(() => state.db.collection("commandes").doc(c.id).update({ fournisseurMagasin: "", majLe: new Date().toISOString(), vuParMagasin: false, noteCentrale: "Pas en stock chez " + nom(state.route) + " : envoyée à la centrale." }), "Commande passée à la centrale"); break;
@@ -1093,8 +1162,201 @@ details summary { cursor: pointer; font-weight: 600; }
     }
   });
 
+  // ---------- Préparation des colis (demande de Marvin 30/11) ----------
+  // Prod Colomiers prépare la marchandise arrivée à la centrale, un colis par magasin.
+  // Chaque article coché est enregistré sur la commande (prepN = quantité mise dans le colis), visible sur tous les téléphones.
+  // « Colis terminé » range les articles cochés (colisLe) ; le statut de la commande ne change pas.
+  const qte = (c) => Math.max(1, Number(c.quantite) || 1);
+  const prepN = (c) => Math.min(qte(c), Math.max(0, Number(c.prepN) || 0));
+  const PREP_MAGS = ["m2", "m3", "m4", "m1"];
+  const aPreparer = (m) => state.commandes.filter((c) => (!m || c.magasin === m) && pourCentrale(c) && !c.colisLe && !c.clientPrevenu && (c.statut === "recue" || c.statut === "commandee"));
+  const dansColis = (c) => prepN(c) >= qte(c);
+  const arrive = (c) => c.statut === "recue" || prepN(c) > 0;
+  const triPrep = (a, b) => brandKey(a.marque).localeCompare(brandKey(b.marque), "fr") || String(a.produit).localeCompare(String(b.produit), "fr") || String(a.dateCommande || a.creeLe).localeCompare(String(b.dateCommande || b.creeLe));
+  let flashId = "";
+
+  async function prepSet(c, n) {
+    const now = new Date().toISOString();
+    c.prepN = n; flashId = c.id; render(); clearTimeout(prepSet.t); prepSet.t = setTimeout(() => (flashId = ""), 1300);
+    try { await state.db.collection("commandes").doc(c.id).update({ prepN: n, prepLe: now }); }
+    catch (e) { console.error(e); toast(e && e.code === "permission-denied" ? "Action non autorisée pour ce compte." : "Pas enregistré : vérifiez la connexion."); }
+  }
+  async function terminerColis() {
+    const m = state.prepMag, its = aPreparer(m).filter(dansColis);
+    if (!its.length) return;
+    const now = new Date().toISOString();
+    state.prepConfirm = false;
+    await guard(async () => { const batch = state.db.batch(); its.forEach((c) => batch.update(state.db.collection("commandes").doc(c.id), { colisLe: now })); await batch.commit(); }, `Colis ${nom(m)} terminé : ${its.length} ligne${its.length > 1 ? "s" : ""}`);
+  }
+  async function annulerColis(le) {
+    const its = state.commandes.filter((c) => c.magasin === state.prepMag && c.colisLe === le);
+    await guard(async () => { const batch = state.db.batch(); its.forEach((c) => batch.update(state.db.collection("commandes").doc(c.id), { colisLe: firebase.firestore.FieldValue.delete() })); await batch.commit(); }, "Colis rouvert");
+  }
+
+  function prepLine(c) {
+    const n = prepN(c), q = qte(c), ok = n >= q, part = n > 0 && !ok;
+    const step = q > 1 ? `<div class="prep-step"><button data-act="prepmoins" data-id="${c.id}" aria-label="Retirer un" ${n ? "" : "disabled"}>−</button><b>${n}/${q}</b><button data-act="prepplus" data-id="${c.id}" aria-label="Ajouter un" ${ok ? "disabled" : ""}>+</button></div>` : "";
+    return `<div class="prep-line ${ok ? "ok" : part ? "part" : ""} ${flashId === c.id ? "flash" : ""}" data-act="preptog" data-id="${c.id}" role="checkbox" aria-checked="${ok}" tabindex="0">
+      <div class="box">${ok ? "✓" : part ? n + "/" + q : ""}</div>
+      <div style="min-width:0"><div class="d"><span class="q">${q}×</span>${esc(c.produit)}</div>
+        <small>${c.reference ? `<span class="ref">${esc(c.reference)}</span> · ` : ""}${c.codeBarres ? `<span class="ref">▥ ${esc(c.codeBarres)}</span> · ` : ""}${esc(clientNom(c))}</small>
+        ${c.note ? `<small>${esc(c.note)}</small>` : ""}</div>
+      ${step}
+    </div>`;
+  }
+  function prepBloc(list) {
+    const groups = new Map();
+    for (const c of [...list].sort(triPrep)) { const k = brandKey(c.marque) || "(SANS FOURNISSEUR)"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
+    return `<div class="prep-list">${[...groups].map(([k, its]) => `<div class="prep-four">${esc(k)}</div>${its.map(prepLine).join("")}`).join("")}</div>`;
+  }
+  function prepView() {
+    const m = state.prepMag;
+    const scanBtn = `<button class="prep-scan" data-act="prepscan"><span style="font-size:1.5rem">📷</span> Scanner un article</button>`;
+    const tape = `<form id="prep-type" class="prep-type" autocomplete="off"><input id="prep-cb" inputmode="numeric" placeholder="ou taper le code-barres" value="${esc(state.prepTape)}" aria-label="Code-barres"><button type="submit">OK</button></form>`;
+    if (!m || !PREP_MAGS.includes(m)) {
+      return `<div class="row spread"><h1>Préparation des colis</h1></div>
+        <p class="muted" style="margin:0">Choisissez le magasin pour qui vous préparez le colis. Le scanner vous dit aussi à quel magasin va un article.</p>
+        ${scanBtn}
+        <div class="prep-mags">${PREP_MAGS.map((x) => {
+          const its = aPreparer(x), arr = its.filter(arrive), ok = its.filter(dansColis);
+          return `<button class="prep-mag" data-act="prepmag" data-v="${x}" style="border-color:color-mix(in srgb, var(--${x}) 40%, var(--line))"><span class="bar" style="background:var(--${x})"></span>
+            <span style="min-width:0"><span class="nm" style="display:block">${esc(nom(x))}</span><span class="sub">${arr.length ? `${arr.length} article${arr.length > 1 ? "s" : ""} arrivé${arr.length > 1 ? "s" : ""}${ok.length ? ` · ${ok.length} dans le colis` : ""}` : "Rien d'arrivé pour l'instant"}${its.length - arr.length ? ` · ${its.length - arr.length} en attente` : ""}</span></span>
+            <span class="big" style="color:var(--${x})">${arr.length - ok.length > 0 ? arr.length - ok.length : ok.length ? "✓" : "0"}</span></button>`;
+        }).join("")}</div>
+        ${tape}`;
+    }
+    const its = aPreparer(m);
+    const ok = its.filter(dansColis), reste = its.filter((c) => !dansColis(c));
+    const arr = reste.filter(arrive), att = reste.filter((c) => !arrive(c));
+    const tot = ok.length + arr.length, pct = tot ? Math.round((ok.length / tot) * 100) : 0;
+    const finis = [...new Set(state.commandes.filter((c) => c.magasin === m && c.colisLe && String(c.colisLe).slice(0, 10) >= new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10)).map((c) => c.colisLe))].sort().reverse().slice(0, 5);
+    return `<div class="prep-head">
+        <div class="prep-title"><button data-act="prepmag" data-v="" aria-label="Changer de magasin" style="font-size:1.1rem;padding:10px 14px">←</button><h1><span class="mdot" style="background:var(--${m});width:14px;height:14px"></span>Colis ${esc(nom(m))}</h1><b style="font-family:var(--f-display);font-size:1.2rem">${ok.length}/${tot}</b></div>
+        <div class="prep-prog" aria-hidden="true"><span style="width:${pct}%;background:var(--${m})"></span></div>
+        ${scanBtn}
+      </div>
+      ${tape}
+      ${arr.length ? `<div class="prep-sec">À mettre dans le colis (${arr.length})</div>${prepBloc(arr)}` : !ok.length ? `<div class="empty"><h3>Rien à préparer pour ${esc(nom(m))}</h3><p>Les articles apparaissent ici quand la centrale les marque « Reçue ».</p></div>` : ""}
+      ${ok.length ? `<div class="prep-sec">✓ Dans le colis (${ok.length})</div>${prepBloc(ok)}
+        ${state.prepConfirm ? `<div class="panel" style="display:grid;gap:10px;border-color:var(--s-recue)"><b>Fermer le colis avec ${ok.length} ligne${ok.length > 1 ? "s" : ""} ?</b><span class="muted">Les articles cochés disparaissent de la liste. On peut annuler juste après.</span><button class="prep-done" data-act="prepokfin" ${state.busy ? "disabled" : ""}>Oui, colis terminé</button><button data-act="prepnofin">Non, continuer</button></div>`
+          : `<button class="prep-done" data-act="prepfin">✅ Colis terminé (${ok.length})</button>`}` : ""}
+      ${att.length ? `<details class="panel"><summary>Commandés, pas encore arrivés (${att.length})</summary><p class="muted" style="margin:8px 0">Si l'article est là quand même, cochez-le ou scannez-le.</p>${prepBloc(att)}</details>` : ""}
+      ${finis.length ? `<details class="panel"><summary>Colis terminés récemment (${finis.length})</summary><div style="display:grid;gap:8px;margin-top:10px">${finis.map((le) => { const n = state.commandes.filter((c) => c.magasin === m && c.colisLe === le).length; return `<div class="row spread"><span>${esc(fmt(le))} · ${n} ligne${n > 1 ? "s" : ""}</span><button class="ghost" data-act="prepundo" data-v="${esc(le)}">Rouvrir</button></div>`; }).join("")}</div></details>` : ""}`;
+  }
+
+  // Un code-barres lu : on cherche l'article dans les colis à préparer (magasin choisi d'abord), et on l'ajoute au colis.
+  function prepCode(code) {
+    const cb = cbKey(code);
+    if (!cb) return null;
+    const cat = chercheArticle("", cb);
+    const memeArticle = (c) => cbKey(c.codeBarres) === cb || (cat && cat.reference && refKey(c.reference) === refKey(cat.reference) && (!c.marque || !cat.marque || brandKey(c.marque) === brandKey(cat.marque)));
+    const tri = (a, b) => (arrive(b) - arrive(a)) || String(a.dateCommande || a.creeLe).localeCompare(String(b.dateCommande || b.creeLe));
+    const libre = (c) => prepN(c) < qte(c);
+    const m = state.prepMag;
+    const tous = aPreparer("").filter(memeArticle);
+    const ici = (m ? tous.filter((c) => c.magasin === m) : tous).filter(libre).sort(tri);
+    const nomArt = (tous[0] && tous[0].produit) || (cat && cat.designation) || "Code " + cb;
+    if (ici.length) {
+      const c = ici[0], n = prepN(c) + 1;
+      prepSet(c, n);
+      return { k: "ok", t: (m ? "" : "→ " + nom(c.magasin) + " · ") + `${n}/${qte(c)} ${c.produit}`, p: clientNom(c) + (m ? "" : " · mis dans le colis " + nom(c.magasin)) + (ici.length > 1 ? ` · encore ${ici.reduce((s, x) => s + qte(x) - prepN(x), 0) - 1} à mettre` : n < qte(c) ? ` · encore ${qte(c) - n} à mettre` : ""), mag: c.magasin };
+    }
+    const ailleurs = tous.filter(libre).filter((c) => c.magasin !== m);
+    if (m && ailleurs.length) {
+      const ms = [...new Set(ailleurs.map((c) => c.magasin))];
+      return { k: "warn", t: "Pas pour " + nom(m) + " : pour " + ms.map(nom).join(", "), p: nomArt + " · non coché" };
+    }
+    if (tous.length) return { k: "warn", t: "Déjà dans le colis", p: nomArt + " : la quantité demandée est déjà cochée." };
+    return { k: "bad", t: "Aucune commande pour cet article", p: nomArt + (cat ? "" : " (code inconnu)") };
+  }
+
+  // Scanner : appareil photo arrière, lecture en continu. BarcodeDetector (Chrome Android) ou ZXing (lib/zxing.min.js) sinon.
+  const sc = { stream: null, timer: 0, last: "", lastT: 0, detector: null, zx: null, busy: false };
+  function bip(ok) {
+    try { navigator.vibrate && navigator.vibrate(ok ? 80 : [60, 60, 60]); } catch {}
+    try { const a = bip.ctx || (bip.ctx = new (window.AudioContext || window.webkitAudioContext)()); const o = a.createOscillator(), g = a.createGain(); o.frequency.value = ok ? 1400 : 300; g.gain.value = 0.12; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + (ok ? 0.12 : 0.3)); } catch {}
+  }
+  function scRes(r) {
+    const el = document.querySelector("#scanner .sc-res"); if (!el) return;
+    el.className = "sc-res " + (r.k || "");
+    el.innerHTML = `<div class="t">${esc(r.t)}</div>${r.p ? `<div class="p">${esc(r.p)}</div>` : ""}`;
+  }
+  async function preparerLecteur() {
+    if ("BarcodeDetector" in window) {
+      try { const f = await BarcodeDetector.getSupportedFormats(); const want = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf"].filter((x) => f.includes(x)); if (want.length) { sc.detector = new BarcodeDetector({ formats: want }); return; } } catch {}
+    }
+    await loadScript("lib/zxing.min.js");
+    const Z = window.ZXing, hints = new Map();
+    hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF]);
+    hints.set(Z.DecodeHintType.TRY_HARDER, true);
+    const r = new Z.MultiFormatReader(); r.setHints(hints); sc.zx = r;
+  }
+  async function lireImage(video) {
+    if (sc.detector) { const b = await sc.detector.detect(video); return b.length ? b[0].rawValue : ""; }
+    const Z = window.ZXing, w = video.videoWidth, h = video.videoHeight; if (!w || !h) return "";
+    // Bande centrale de l'image (là où est le cadre), en pleine largeur.
+    const cv = sc.cv || (sc.cv = document.createElement("canvas")), ch = Math.round(h * 0.4);
+    cv.width = w; cv.height = ch;
+    const ctx = cv.getContext("2d", { willReadFrequently: true }); ctx.drawImage(video, 0, Math.round((h - ch) / 2), w, ch, 0, 0, w, ch);
+    try { const src = new Z.HTMLCanvasElementLuminanceSource(cv); return sc.zx.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(src))).getText(); } catch { return ""; }
+  }
+  async function ouvrirScanner() {
+    if (document.getElementById("scanner")) return;
+    const box = document.createElement("div"); box.id = "scanner";
+    box.innerHTML = `<div class="sc-top"><b>${state.prepMag ? "Colis " + esc(nom(state.prepMag)) : "Scanner un article"}</b><button type="button" id="sc-torch" hidden>🔦</button><button type="button" id="sc-close">Fermer</button></div>
+      <div class="sc-cam"><video playsinline muted autoplay></video><div class="sc-frame"></div></div>
+      <div class="sc-res"><div class="t">Visez le code-barres</div><div class="p">L'article est coché tout seul.</div></div>`;
+    document.body.appendChild(box);
+    document.body.style.overflow = "hidden";
+    // Le bouton « retour » d'Android ferme le scanner au lieu de quitter la page.
+    try { history.pushState({ scanner: 1 }, ""); } catch {}
+    box.querySelector("#sc-close").onclick = () => { if (history.state && history.state.scanner) history.back(); else fermerScanner(); };
+    try { if (bip.ctx) bip.ctx.resume(); else bip.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+    const video = box.querySelector("video");
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("no-camera");
+      sc.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      if (!document.getElementById("scanner")) { sc.stream.getTracks().forEach((t) => t.stop()); return; }
+      video.srcObject = sc.stream; await video.play().catch(() => {});
+      const track = sc.stream.getVideoTracks()[0];
+      try { const caps = track.getCapabilities ? track.getCapabilities() : {}; if (caps.torch) { const tb = box.querySelector("#sc-torch"); tb.hidden = false; let on = false; tb.onclick = () => { on = !on; track.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {}); }; } if (caps.focusMode && caps.focusMode.includes("continuous")) track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {}); } catch {}
+      await preparerLecteur();
+    } catch (e) {
+      console.error(e);
+      scRes({ k: "bad", t: "Appareil photo indisponible", p: e && e.name === "NotAllowedError" ? "Autorisez l'appareil photo pour ce site (cadenas à côté de l'adresse), puis réessayez." : "Tapez le code-barres à la main sous le bouton Scanner." });
+      return;
+    }
+    const boucle = async () => {
+      if (!document.getElementById("scanner")) return;
+      if (!sc.busy && video.readyState >= 2) {
+        sc.busy = true;
+        try {
+          const code = cbKey(await lireImage(video));
+          const t = Date.now();
+          if (code && (code !== sc.last || t - sc.lastT > 1500)) {
+            sc.last = code; sc.lastT = t;
+            const r = prepCode(code) || { k: "bad", t: "Code illisible" };
+            scRes(r); bip(r.k === "ok");
+          } else if (code) sc.lastT = t;
+        } catch (e) { console.error(e); }
+        sc.busy = false;
+      }
+      sc.timer = setTimeout(boucle, sc.detector ? 120 : 200);
+    };
+    boucle();
+  }
+  function fermerScanner() {
+    clearTimeout(sc.timer);
+    if (sc.stream) sc.stream.getTracks().forEach((t) => t.stop());
+    sc.stream = null; sc.last = "";
+    const b = document.getElementById("scanner"); if (b) b.remove();
+    document.body.style.overflow = "";
+    render();
+  }
+  window.addEventListener("popstate", () => { if (document.getElementById("scanner")) fermerScanner(); });
+
   // Mise à jour automatique : si une nouvelle version est en ligne, la page se recharge (contourne le cache de l'iPad).
-  const VERSION = "20261127103424";
+  const VERSION = "20261130112933";
   async function verifierVersion() {
     try {
       const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
