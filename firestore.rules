@@ -26,6 +26,20 @@ service cloud.firestore {
     match /articles/{ref} {
       allow read, write: if role() != '';
     }
+    // Journal de liaison : fichiers de commande envoyés par un magasin, lus par la centrale et Prod Colomiers (m1).
+    match /journal/{id} {
+      allow read: if isCentrale() || role() == 'm1' || (role() != '' && resource.data.magasin == role());
+      allow create: if role() != '' && !isCentrale() && request.resource.data.magasin == role();
+      // La centrale : ouvert / commande passée. Prod Colomiers : préparé.
+      allow update: if (isCentrale() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vuCentrale', 'traite', 'traiteLe']))
+                    || (role() == 'm1' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['prepare', 'prepareLe']));
+      allow delete: if isCentrale() || (role() != '' && resource.data.magasin == role() && resource.data.vuCentrale != true && resource.data.traite != true && resource.data.prepare != true);
+    }
+    match /journalMorceaux/{id} {
+      allow read: if isCentrale() || role() == 'm1' || (role() != '' && resource.data.magasin == role());
+      allow create: if role() != '' && !isCentrale() && request.resource.data.magasin == role();
+      allow delete: if isCentrale() || (role() != '' && resource.data.magasin == role());
+    }
     match /commandes/{id} {
       // Prod Colomiers (m1) voit aussi les commandes des autres magasins.
       allow read: if isCentrale() || role() == 'm1' || (role() != '' && resource.data.magasin == role())
