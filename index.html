@@ -216,6 +216,12 @@ details summary { cursor: pointer; font-weight: 600; }
 .jl-drop { display: grid; place-items: center; gap: 6px; text-align: center; padding: 22px 16px; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); cursor: pointer; }
 .jl-drop b { font-size: 1.05rem; }
 .jl-drop { width: 100%; font-weight: 500; color: var(--fg); }
+.jl-arts { display: grid; gap: 4px; max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+.jl-art { display: grid; grid-template-columns: 24px minmax(0, 1fr) 70px; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 6px; background: var(--surface-2); }
+.jl-art.off { opacity: .5; }
+.jl-art input[type=checkbox] { width: 20px; height: 20px; }
+.jl-art small { display: block; color: var(--muted); font-family: var(--f-mono); font-size: .75rem; }
+.jl-art input[type=number] { text-align: center; font-weight: 700; }
 .jl-tag { display: inline-block; font-size: .75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin: 4px 4px 0 0; }
 .jl-tag.attente { background: var(--s-envoyee-bg); color: var(--s-envoyee); }
 .jl-tag.ok { background: var(--s-recue-bg); color: var(--s-recue); }
@@ -291,7 +297,7 @@ details summary { cursor: pointer; font-weight: 600; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=20261130164242"></script>
+<script src="config.js?v=20261130170345"></script>
 <script>
 (() => {
   const MAGS = ["m1", "m2", "m3", "m4"];
@@ -310,7 +316,7 @@ details summary { cursor: pointer; font-weight: 600; }
     db: null, readonly: false, loaded: false, failed: "",
     commandes: [], noms: { ...DEFAULT_NOMS },
     route: "", magFilter: "actives", cFilter: "envoyee", cGroup: "marque", cSearch: "",
-    selected: new Set(), mSearch: "", artQ: "", manuelArt: false, ma: {}, donFor: null, missingFor: null, confirmDel: null, busy: false, settingsOpen: false, vendeurs: {}, vNew: "", editId: null, editDraft: {}, extraArts: [], manuel: false, xFour: "", demandes: [], aEnvoyer: [], vueTous: false, vuePrep: false, prepMag: "", prepConfirm: false, prepTape: "", articles: {}, vueJournal: false, journal: [], jMsg: "", jFile: null, jFilter: "afaire", jDel: null,
+    selected: new Set(), mSearch: "", artQ: "", manuelArt: false, ma: {}, donFor: null, missingFor: null, confirmDel: null, busy: false, settingsOpen: false, vendeurs: {}, vNew: "", editId: null, editDraft: {}, extraArts: [], manuel: false, xFour: "", demandes: [], aEnvoyer: [], vueTous: false, vuePrep: false, prepMag: "", prepConfirm: false, prepTape: "", articles: {}, vueJournal: false, journal: [], jMsg: "", jFile: null, jFilter: "afaire", jDel: null, jAna: null,
   };
   const $ = (s) => document.querySelector(s);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -442,7 +448,7 @@ details summary { cursor: pointer; font-weight: 600; }
     const nouveaux = state.journal.filter((j) => !jVus.has(j.id)); nouveaux.forEach((j) => jVus.add(j.id));
     if (r === "centrale") { const n = jAFaire().length; try { document.title = (n ? "(" + n + ") " : "") + "Commandes magasins"; } catch {} }
     if (jPremier) { jPremier = false; return; }
-    const j = nouveaux.find((x) => x.magasin !== r); if (!j) return;
+    const j = nouveaux.find((x) => x.magasin !== r && (r !== "centrale" || !x.lignes)); if (!j) return;
     const txt = nom(j.magasin) + " a envoyé un fichier : " + j.nomFichier;
     toast("📎 " + txt);
     try { if ("Notification" in window && Notification.permission === "granted") new Notification("Journal de liaison", { body: txt }); } catch {}
@@ -539,7 +545,7 @@ details summary { cursor: pointer; font-weight: 600; }
 
   // ----- Magasin -----
   function storeView(m) {
-    const mine = state.commandes.filter((c) => c.magasin === m);
+    const mine = state.commandes.filter((c) => c.magasin === m && !c.journaliere);
     const missing = mine.filter((c) => estManquant(c) && !c.clientPrevenu);
     const arrived = mine.filter((c) => c.statut === "recue" && !c.clientPrevenu);
     const unseen = mine.filter((c) => c.vuParMagasin === false);
@@ -699,7 +705,7 @@ details summary { cursor: pointer; font-weight: 600; }
 
   // ----- Centrale -----
   function centralView(lecture = false) {
-    const all = state.commandes.filter(pourCentrale);
+    const all = state.commandes.filter((c) => pourCentrale(c) && !c.journaliere);
     const ro = state.readonly;
     const counts = Object.fromEntries(Object.keys(ST).map((k) => [k, all.filter((c) => (k === "manquant" ? estManquant(c) : c.statut === k)).length]));
     const q = state.cSearch.toLowerCase();
@@ -1019,6 +1025,7 @@ details summary { cursor: pointer; font-weight: 600; }
   // ---------- Events ----------
   const byId = (id) => pool().find((c) => c.id === id);
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.dataset && e.target.dataset.jq != null) { e.preventDefault(); e.target.blur(); return; }
     if (e.target.id === "f-art" && e.key === "Enter") {
       e.preventDefault();
       const a = trouveParCb(e.target.value);
@@ -1033,6 +1040,7 @@ details summary { cursor: pointer; font-weight: 600; }
     if (e.target.id === "v-new") state.vNew = e.target.value;
     if (e.target.id === "prep-cb") state.prepTape = e.target.value;
     if (e.target.id === "jl-msg") state.jMsg = e.target.value;
+    if (e.target.dataset && e.target.dataset.jq != null && state.jAna && state.jAna.arts) { const a = state.jAna.arts[+e.target.dataset.jq]; if (a) a.quantite = Math.max(0, parseInt(e.target.value, 10) || 0); }
     if (e.target.closest("#editform") && e.target.name) state.editDraft[e.target.name] = e.target.value;
     if (e.target.id === "f-ref") autofillFromRef(e.target);
     if (e.target.id === "f-cb") autofillFromCb(e.target);
@@ -1051,7 +1059,9 @@ details summary { cursor: pointer; font-weight: 600; }
   document.addEventListener("change", (e) => {
     const t = e.target;
     if (t.closest("#editform") && t.name) state.editDraft[t.name] = t.value;
-    if (t.id === "jl-file") { const f = t.files && t.files[0]; if (f) { const err = verifFichier(f); if (err) toast(err); else state.jFile = f; t.value = ""; render(); } return; }
+    if (t.dataset && t.dataset.jk != null && state.jAna && state.jAna.arts) { const a = state.jAna.arts[+t.dataset.jk]; if (a) { a.ok = t.checked; render(); } return; }
+    if (t.id === "jl-four" && state.jAna) { state.jAna.fournisseur = t.value; return; }
+    if (t.id === "jl-file") { const f = t.files && t.files[0]; if (f) { const err = verifFichier(f); if (err) toast(err); else { state.jFile = f; analyserFichier(f); } t.value = ""; render(); } return; }
     if (t.dataset.act === "sel") { t.checked ? state.selected.add(t.dataset.id) : state.selected.delete(t.dataset.id); render(); }
   });
   document.addEventListener("submit", (e) => {
@@ -1166,7 +1176,8 @@ details summary { cursor: pointer; font-weight: 600; }
       case "jaskdel": state.jDel = id; render(); break;
       case "jnodel": state.jDel = null; render(); break;
       case "jdel": { const j = jById(id); state.jDel = null; if (j) guard(() => supprimerFichier(j), "Fichier supprimé"); break; }
-      case "jclear": state.jFile = null; render(); break;
+      case "jclear": state.jFile = null; state.jAna = null; render(); break;
+      case "jtous": if (state.jAna && state.jAna.arts) { const v = !state.jAna.arts.every((a) => a.ok); state.jAna.arts.forEach((a) => (a.ok = v)); render(); } break;
       case "jpick": { const i = $("#jl-file"); i.value = ""; i.click(); break; }
       case "prepfin": state.prepConfirm = true; render(); break;
       case "prepnofin": state.prepConfirm = false; render(); break;
@@ -1229,7 +1240,7 @@ details summary { cursor: pointer; font-weight: 600; }
   const J_MAX = 5 * 1024 * 1024, J_MORCEAU = 650000; // octets
   const J_TYPES = /\.(pdf|xlsx|xls|xlsm|csv|ods)$/i;
   const jById = (id) => state.journal.find((j) => j.id === id);
-  const jAFaire = () => state.journal.filter((j) => !j.traite);
+  const jAFaire = () => state.journal.filter((j) => !j.traite && !j.lignes);
   const jAPreparer = (m) => state.journal.filter((j) => j.magasin === m && !j.prepare);
   const jTaille = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(n / 1024)) + " Ko";
   const jType = (n) => /\.pdf$/i.test(n) ? "pdf" : /\.(xlsx|xls|xlsm|csv|ods)$/i.test(n) ? "xls" : "autre";
@@ -1244,15 +1255,27 @@ details summary { cursor: pointer; font-weight: 600; }
     const f = state.jFile, r = state.route;
     if (!f) { toast("Choisissez d'abord un fichier."); return; }
     const err = verifFichier(f); if (err) { toast(err); return; }
+    if (state.jAna && state.jAna.etat === "lecture") { toast("Lecture du fichier en cours, patientez une seconde."); return; }
+    let envoyeOk = null;
     await guard(async () => {
       const bytes = new Uint8Array(await f.arrayBuffer());
       const ref = state.db.collection("journal").doc(), n = Math.ceil(bytes.length / J_MORCEAU);
       const batch = state.db.batch();
       for (let i = 0; i < n; i++) batch.set(state.db.collection("journalMorceaux").doc(ref.id + "_" + i), { magasin: r, journal: ref.id, i, data: b64(bytes.subarray(i * J_MORCEAU, (i + 1) * J_MORCEAU)) });
-      batch.set(ref, { magasin: r, nomFichier: f.name.slice(0, 200), typeFichier: f.type || "", taille: bytes.length, morceaux: n, message: norm(state.jMsg).slice(0, 1000), envoyeLe: new Date().toISOString(), vuCentrale: false, traite: false, prepare: false });
+      const now = new Date().toISOString(), ana = state.jAna && state.jAna.fichier === f ? state.jAna : null;
+      const arts = ana && ana.arts ? ana.arts.filter((a) => a.ok && a.quantite > 0).slice(0, 400) : [];
+      for (const a of arts) {
+        const marque = a.marque || ana.fournisseur || "";
+        batch.set(state.db.collection("commandes").doc(), { magasin: r, statut: "recue", journaliere: true, journal: ref.id, client: "", prenom: "", telephone: "", vendeur: "", note: "",
+          professionnel: "Commande journalière" + (ana.numero ? " n° " + ana.numero : ""), produit: a.produit, reference: a.reference || "", codeBarres: a.codeBarres || "", codeArticle: a.codeArticle || "",
+          marque, codeFournisseur: FOURN_CODE[marque] || "", quantite: a.quantite, dateCommande: today(), creeLe: now, majLe: now, historique: [{ statut: "recue", le: now }], vuParMagasin: true, clientPrevenu: false, noteCentrale: "" });
+      }
+      batch.set(ref, { magasin: r, nomFichier: f.name.slice(0, 200), typeFichier: f.type || "", taille: bytes.length, morceaux: n, message: norm(state.jMsg).slice(0, 1000), envoyeLe: now, vuCentrale: false, traite: false, prepare: false, lignes: arts.length, numero: (ana && ana.numero) || "" });
       await batch.commit();
-      state.jFile = null; state.jMsg = "";
-    }, "Fichier envoyé à la centrale et à Colomiers");
+      envoyeOk = arts.length;
+      state.jFile = null; state.jMsg = ""; state.jAna = null;
+    }, null);
+    if (envoyeOk != null) toast(envoyeOk ? `Envoyé : ${envoyeOk} article${envoyeOk > 1 ? "s" : ""} ajouté${envoyeOk > 1 ? "s" : ""} à la préparation de ${nom("m1")}` : "Fichier envoyé à la centrale et à Colomiers");
   }
   async function ouvrirFichier(j, btn) {
     if (btn) btn.disabled = true;
@@ -1275,14 +1298,15 @@ details summary { cursor: pointer; font-weight: 600; }
     await batch.commit();
   }
   function jEtat(j) {
+    if (j.lignes) return `<span class="jl-tag ok">${j.lignes} article${j.lignes > 1 ? "s" : ""} envoyé${j.lignes > 1 ? "s" : ""} à la préparation de ${esc(nom("m1"))}</span>`;
     return `${j.traite ? `<span class="jl-tag ok">✓ Commande passée par la centrale${j.traiteLe ? " · " + esc(fmt(j.traiteLe)) : ""}</span>` : j.vuCentrale ? `<span class="jl-tag vu">Ouvert par la centrale</span>` : `<span class="jl-tag attente">Pas encore ouvert par la centrale</span>`}${j.prepare ? `<span class="jl-tag ok">✓ Préparé par ${esc(nom("m1"))}</span>` : ""}`;
   }
   function jItem(j, opts = {}) {
     const r = state.route, t = jType(j.nomFichier);
-    const peutSuppr = r === "centrale" || (j.magasin === r && !j.vuCentrale && !j.traite && !j.prepare);
+    const peutSuppr = r === "centrale" || (j.magasin === r && !j.vuCentrale && !j.traite && !j.prepare && !j.lignes);
     const acts = [`<button class="primary" data-act="jopen" data-id="${j.id}">Ouvrir</button>`];
     if (r === "centrale") acts.push(j.traite ? `<button class="ghost" data-act="jtraite" data-id="${j.id}" data-v="0">Remettre à traiter</button>` : `<button class="s-recue" data-act="jtraite" data-id="${j.id}">✓ Commande passée</button>`);
-    if (opts.prep) acts.push(j.prepare ? `<button class="ghost" data-act="jprep" data-id="${j.id}" data-v="0">Remettre à préparer</button>` : `<button class="s-recue" data-act="jprep" data-id="${j.id}">✓ Préparé</button>`);
+    if (opts.prep && !j.lignes) acts.push(j.prepare ? `<button class="ghost" data-act="jprep" data-id="${j.id}" data-v="0">Remettre à préparer</button>` : `<button class="s-recue" data-act="jprep" data-id="${j.id}">✓ Préparé</button>`);
     if (peutSuppr) acts.push(state.jDel === j.id ? `<button class="s-manquant" data-act="jdel" data-id="${j.id}">Oui, supprimer</button><button class="ghost" data-act="jnodel">Non</button>` : `<button class="ghost" data-act="jaskdel" data-id="${j.id}">Supprimer</button>`);
     return `<div class="jl-item ${r === "centrale" && !j.vuCentrale ? "neuf" : ""}">
       <div class="jl-ico ${t}">${t === "pdf" ? "PDF" : t === "xls" ? "XLS" : "FICH"}</div>
@@ -1314,15 +1338,123 @@ details summary { cursor: pointer; font-weight: 600; }
         <p class="muted" style="margin:0">Le fichier part au nom de <b>${esc(nom(r))}</b> à la centrale et à ${esc(nom("m1"))} (préparation des colis). PDF ou Excel, 5 Mo maximum.</p>
         ${f ? `<div class="jl-item"><div class="jl-ico ${jType(f.name)}">${jType(f.name) === "pdf" ? "PDF" : "XLS"}</div><div style="min-width:0"><div class="fn">${esc(f.name)}</div><small>${jTaille(f.size)}</small></div><div class="acts"><button type="button" class="ghost" data-act="jclear">Changer</button></div></div>`
           : `<button type="button" class="jl-drop" data-act="jpick"><span style="font-size:1.8rem">📎</span><b>Choisir un fichier PDF ou Excel</b><span class="muted">sur l'iPad : « Parcourir » puis le fichier</span></button>`}
+        ${f ? jAnaPanel() : ""}
         <div style="display:grid;gap:4px"><label class="label" for="jl-msg">Message (facultatif)</label><textarea id="jl-msg" rows="2" maxlength="1000" placeholder="Ex. : commande L'Oréal de la semaine, urgent pour jeudi"></textarea></div>
-        <div class="row"><button class="primary" type="submit" ${!f || state.busy ? "disabled" : ""}>${state.busy ? "Envoi…" : "Envoyer"}</button></div>
+        <div class="row"><button class="primary" type="submit" ${!f || state.busy || (state.jAna && state.jAna.etat === "lecture") ? "disabled" : ""}>${state.busy ? "Envoi…" : jNbOk() ? `Envoyer (${jNbOk()} article${jNbOk() > 1 ? "s" : ""})` : "Envoyer"}</button></div>
       </form>
       <h2>Fichiers envoyés</h2>
       ${mine.length ? `<div class="jl-list">${mine.map((j) => jItem(j)).join("")}</div>` : `<div class="empty"><h3>Aucun fichier envoyé</h3><p>Vos envois apparaîtront ici, avec leur suivi.</p></div>`}`;
   }
+  // ---------- Lecture des commandes journalières (demande de Marvin 30/11) ----------
+  // Le fichier PDF ou Excel envoyé par le magasin est lu dans l'appareil : chaque article devient une ligne
+  // dans la Préparation de Colomiers. Format reconnu : bon « Commande Fournisseur » du logiciel des magasins
+  // (colonnes Code, Ref Fourn., Désignation, PUN HT, Qté, Total ligne), et à défaut les lignes avec un code-barres.
+  const jNbOk = () => (state.jAna && state.jAna.arts ? state.jAna.arts.filter((a) => a.ok && a.quantite > 0).length : 0);
+  // Certains PDF (WinDev) codent les accents en Mac Roman : « DÈsignation », « N∞ ».
+  const MACROMAN = { "È": "é", "Ë": "è", "‡": "à", "Í": "ê", "Á": "ç", "Ù": "ô", "Ó": "î", "∞": "°", "˘": "ù", "˚": "û", "Ï": "ë", "Ô": "ï" };
+  const reparerAccents = (s) => s.replace(/[ÈË‡ÍÁÙÓ∞˘˚ÏÔ]/g, (c) => MACROMAN[c]);
+  async function lireLignesPdf(buf) {
+    await loadScript("lib/pdf.min.js");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "lib/pdf.worker.min.js";
+    const doc = await window.pdfjsLib.getDocument({ data: buf }).promise, lignes = [];
+    for (let p = 1; p <= Math.min(doc.numPages, 30); p++) {
+      const tc = await (await doc.getPage(p)).getTextContent();
+      const its = tc.items.filter((i) => i.str && i.str.trim()).map((i) => ({ s: i.str.trim(), x: i.transform[4], w: i.width || 0, y: i.transform[5] })).sort((a, b) => b.y - a.y || a.x - b.x);
+      let cur = null;
+      for (const it of its) { if (!cur || Math.abs(cur.y - it.y) > 3) { cur = { y: it.y, items: [] }; lignes.push(cur); } cur.items.push(it); }
+    }
+    lignes.forEach((l) => l.items.sort((a, b) => a.x - b.x));
+    return lignes.map((l) => l.items);
+  }
+  async function lireLignesExcel(buf) {
+    await loadScript("lib/xlsx.mini.min.js");
+    const wb = XLSX.read(buf, { type: "array" }), lignes = [];
+    for (const n of wb.SheetNames) for (const row of XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: "" })) {
+      const its = row.map((v, i) => ({ s: String(v).trim(), x: i * 100, w: 60 })).filter((i) => i.s);
+      if (its.length) lignes.push(its);
+    }
+    return lignes;
+  }
+  const estNombre = (s) => /^-?\d+(?:[.,]\d+)?$/.test(s);
+  const nombre = (s) => parseFloat(String(s).replace(",", "."));
+  function analyserLignes(lignes) {
+    const txt = lignes.map((l) => l.map((i) => i.s).join(" ")).join("\n");
+    if (/[È∞]/.test(txt)) lignes = lignes.map((l) => l.map((i) => ({ ...i, s: reparerAccents(i.s) })));
+    const res = { arts: [], fournisseur: "", numero: "" };
+    const hi = lignes.findIndex((l) => l.some((i) => /^(d.?signation|libell)/i.test(i.s)) && l.some((i) => /^(qt|quantit)/i.test(i.s)));
+    const avant = hi >= 0 ? lignes.slice(0, hi) : lignes.slice(0, 12);
+    // Fournisseur : nom de la liste des fournisseurs trouvé dans l'en-tête (le plus long), hors magasins.
+    const tete = " " + sansAccent(avant.map((l) => l.map((i) => i.s).join(" ")).join(" ")).replace(/[^a-z0-9]+/g, " ") + " ";
+    const four = FOURNISSEURS.filter((f) => f.code && f.nom.length > 2 && tete.includes(" " + sansAccent(f.nom).replace(/[^a-z0-9]+/g, " ").trim() + " ")).sort((a, b) => b.nom.length - a.nom.length)[0];
+    if (four) res.fournisseur = four.nom;
+    for (const l of avant) { const t = l.map((i) => i.s).join(" "); const m = t.match(/commande.*?\bn\s*(?:°|º|o\b|\.)\s*:?\s*([A-Z0-9][A-Z0-9\-\/.]*\d[A-Z0-9\-\/.]*)/i); if (m) { res.numero = m[1]; break; } }
+    const ajout = (a) => {
+      const k = chercheArticle(a.reference, a.codeBarres);
+      if (k) { a.codeBarres = a.codeBarres || k.codeBarres || ""; a.reference = a.reference || k.reference || ""; a.connu = true; if (!a.produit) a.produit = k.designation || ""; if (!a.marque && k.marque) a.marque = k.marque; }
+      a.produit = norm(a.produit) || a.reference || a.codeBarres || a.codeArticle || "Article";
+      a.ok = true; res.arts.push(a);
+    };
+    if (hi >= 0) {
+      const H = lignes[hi], col = (re) => H.find((i) => re.test(i.s)), cx = (i) => i.x + i.w / 2;
+      const cols = { code: col(/^code/i), ref: col(/^r.?f/i), qte: col(/^(qt|quantit)/i), pu: col(/^(pu|prix|p\.u)/i), tot: col(/^(total|montant)/i) };
+      const numCols = Object.entries(cols).filter(([, v]) => v);
+      for (const l of lignes.slice(hi + 1)) {
+        if (l.some((i) => /^(total ht|total ttc|message|montant|conditions)/i.test(i.s)) && !l.some((i) => /^\d{4,}$/.test(i.s))) { if (res.arts.length) break; else continue; }
+        const a = { quantite: 0, produit: "", reference: "", codeBarres: "", codeArticle: "" }, texte = [];
+        for (const i of l) {
+          if (estNombre(i.s) && numCols.length) {
+            const [k] = numCols.reduce((best, cur) => Math.abs(cx(cur[1]) - cx(i)) < Math.abs(cx(best[1]) - cx(i)) ? cur : best);
+            if (k === "qte") a.quantite = Math.round(nombre(i.s));
+            else if (k === "code") { if (/^\d{8,14}$/.test(i.s) && chercheArticle("", i.s)) a.codeBarres = i.s; else a.codeArticle = i.s; }
+            else if (k === "ref") a.reference = i.s;
+            continue;
+          }
+          texte.push(i.s);
+        }
+        if (!a.quantite || (!texte.length && !a.codeArticle && !a.reference)) continue;
+        if (cols.ref && !a.reference && texte.length > 1 && /^[A-Z0-9][A-Z0-9.\-\/]{1,19}$/i.test(texte[0])) a.reference = texte.shift();
+        const ean = texte.find((t) => /^\d{8,14}$/.test(t)); if (ean) { a.codeBarres = ean; texte.splice(texte.indexOf(ean), 1); }
+        a.produit = texte.join(" ");
+        ajout(a);
+      }
+    }
+    if (!res.arts.length) {
+      // Sans en-tête reconnu : les lignes avec un code-barres, quantité = petit nombre entier de la ligne (1 sinon).
+      for (const l of lignes) {
+        const ean = l.find((i) => /^\d{8,14}$/.test(i.s)); if (!ean) continue;
+        const q = l.find((i) => i !== ean && /^\d{1,3}$/.test(i.s) && +i.s > 0);
+        ajout({ codeBarres: ean.s, quantite: q ? +q.s : 1, produit: l.filter((i) => !estNombre(i.s) && !/€/.test(i.s)).map((i) => i.s).join(" "), reference: "", codeArticle: "" });
+      }
+    }
+    return res;
+  }
+  async function analyserFichier(f) {
+    state.jAna = { fichier: f, etat: "lecture" }; render();
+    try {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      const lignes = jType(f.name) === "pdf" ? await lireLignesPdf(buf) : await lireLignesExcel(buf);
+      if (state.jFile !== f) return;
+      state.jAna = { fichier: f, etat: "ok", ...analyserLignes(lignes) };
+    } catch (e) { console.error(e); if (state.jFile === f) state.jAna = { fichier: f, etat: "erreur" }; }
+    render();
+  }
+  function jAnaPanel() {
+    const a = state.jAna;
+    if (!a) return "";
+    if (a.etat === "lecture") return `<div class="muted">Lecture des articles du fichier…</div>`;
+    if (a.etat === "erreur" || !a.arts.length) return `<div class="alert info"><div class="txt">Aucun article reconnu dans ce fichier : il sera envoyé tel quel à la centrale et à ${esc(nom("m1"))}.</div></div>`;
+    const tous = a.arts.every((x) => x.ok);
+    return `<div style="display:grid;gap:8px">
+      <div class="row spread"><b>${a.arts.length} article${a.arts.length > 1 ? "s" : ""} trouvé${a.arts.length > 1 ? "s" : ""}${a.numero ? ` · commande n° ${esc(a.numero)}` : ""}</b><button type="button" class="ghost" data-act="jtous">${tous ? "Tout décocher" : "Tout cocher"}</button></div>
+      <p class="muted" style="margin:0">Vérifiez les quantités : les articles cochés partent dans la préparation de ${esc(nom("m1"))}. Ce qu'elle n'a pas partira en reliquat à la centrale.</p>
+      <div style="display:grid;gap:4px"><label class="label" for="jl-four">Fournisseur</label><select id="jl-four"><option value="">(à préciser)</option>${FOURNISSEURS.map((x) => `<option value="${esc(x.nom)}" ${x.nom === a.fournisseur ? "selected" : ""}>${esc(x.nom)}</option>`).join("")}</select></div>
+      <div class="jl-arts">${a.arts.map((x, i) => `<label class="jl-art ${x.ok ? "" : "off"}"><input type="checkbox" data-jk="${i}" ${x.ok ? "checked" : ""}><span style="min-width:0"><b>${esc(x.produit)}</b><small>${[x.codeArticle && "code " + x.codeArticle, x.reference && "réf. " + x.reference, x.codeBarres && "▥ " + x.codeBarres].filter(Boolean).map(esc).join(" · ")}</small></span><input id="ja-q-${i}" type="number" min="0" inputmode="numeric" data-jq="${i}" value="${x.quantite}" aria-label="Quantité"></label>`).join("")}</div>
+    </div>`;
+  }
+
   // Dans la Préparation de Colomiers : les fichiers du magasin choisi, à préparer.
   function jPrepBloc(m) {
-    const its = jAPreparer(m);
+    const its = jAPreparer(m).filter((j) => !j.lignes || aPreparer(m).some((c) => c.journal === j.id));
     if (!its.length) return "";
     return `<div class="prep-sec">📎 Fichiers de commande de ${esc(nom(m))} (${its.length})</div><div class="jl-list">${its.map((j) => jItem(j, { prep: true })).join("")}</div>`;
   }
@@ -1353,7 +1485,7 @@ details summary { cursor: pointer; font-weight: 600; }
     catch (e) { console.error(e); toast(e && e.code === "permission-denied" ? "Action non autorisée pour ce compte." : "Pas enregistré : vérifiez la connexion."); }
   }
   async function terminerColis() {
-    const m = state.prepMag, its = aPreparer(m).filter((c) => prepN(c) > 0);
+    const m = state.prepMag, its = aPreparer(m).filter((c) => prepN(c) > 0 || (c.journaliere && arrive(c)));
     if (!its.length) return;
     const now = new Date().toISOString();
     const nbRel = its.filter((c) => !dansColis(c)).length;
@@ -1361,6 +1493,19 @@ details summary { cursor: pointer; font-weight: 600; }
     await guard(async () => {
       const batch = state.db.batch();
       its.forEach((c) => {
+        if (c.journaliere) {
+          // Commande journalière (demande de Marvin 30/11) : ce que Colomiers n'a pas part en reliquat à la centrale.
+          const n = prepN(c), manque = resteQ(c) - n, d = { colisLe: now, envoyeN: envoyeN(c) + n, prepN: 0, colis: [...(Array.isArray(c.colis) ? c.colis : []), ...(n ? [{ le: now, n }] : [])] };
+          if (manque > 0) {
+            const rel = state.db.collection("commandes").doc();
+            batch.set(rel, { magasin: c.magasin, statut: "envoyee", reliquatDe: c.id, journal: c.journal || "", client: "", prenom: "", telephone: "", vendeur: "", professionnel: "Reliquat " + (c.professionnel || "commande journalière").replace(/^Commande/, "commande"),
+              produit: c.produit || "", reference: c.reference || "", codeBarres: c.codeBarres || "", codeArticle: c.codeArticle || "", marque: c.marque || "", codeFournisseur: c.codeFournisseur || "", quantite: manque,
+              note: `Non fourni par ${nom("m1")} (${n ? n + " envoyé" + (n > 1 ? "s" : "") + " sur " + resteQ(c) : "rien en stock"})`, dateCommande: today(), creeLe: now, majLe: now, historique: [{ statut: "envoyee", le: now }], vuParMagasin: false, clientPrevenu: false, noteCentrale: "" });
+            d.reliquatId = rel.id; d.reliquatLe = now;
+          }
+          batch.update(state.db.collection("commandes").doc(c.id), d);
+          return;
+        }
         const n = prepN(c), env = envoyeN(c) + n, colis = [...(Array.isArray(c.colis) ? c.colis : []), { le: now, n }];
         // Tout est parti : la commande quitte la préparation. Sinon le manquant reste en reliquat.
         batch.update(state.db.collection("commandes").doc(c.id), env >= qte(c) ? { colisLe: now, envoyeN: env, prepN: 0, colis } : { envoyeN: env, prepN: 0, colis, prepLe: now });
@@ -1370,13 +1515,14 @@ details summary { cursor: pointer; font-weight: 600; }
   }
   const colisDe = (c) => (Array.isArray(c.colis) && c.colis.length ? c.colis : c.colisLe ? [{ le: c.colisLe, n: Number(c.prepN) || qte(c) }] : []);
   async function annulerColis(le) {
-    const its = state.commandes.filter((c) => c.magasin === state.prepMag && colisDe(c).some((x) => x.le === le));
+    const its = state.commandes.filter((c) => c.magasin === state.prepMag && (colisDe(c).some((x) => x.le === le) || (c.journaliere && c.colisLe === le)));
     await guard(async () => {
       const batch = state.db.batch();
       its.forEach((c) => {
-        const ent = colisDe(c).find((x) => x.le === le), n = Number(ent.n) || 0;
+        const ent = colisDe(c).find((x) => x.le === le) || { n: 0 }, n = Number(ent.n) || 0;
         const d = { colis: colisDe(c).filter((x) => x.le !== le), envoyeN: Math.max(0, envoyeN(c) - n), prepN: n };
         if (c.colisLe) d.colisLe = firebase.firestore.FieldValue.delete();
+        if (c.journaliere && c.reliquatId && c.reliquatLe === le) { const rq = state.commandes.find((x) => x.id === c.reliquatId); if (!rq || rq.statut === "envoyee") { batch.delete(state.db.collection("commandes").doc(c.reliquatId)); d.reliquatId = firebase.firestore.FieldValue.delete(); d.reliquatLe = firebase.firestore.FieldValue.delete(); } }
         batch.update(state.db.collection("commandes").doc(c.id), d);
       });
       await batch.commit();
@@ -1389,7 +1535,7 @@ details summary { cursor: pointer; font-weight: 600; }
     return `<div class="prep-line ${ok ? "ok" : part ? "part" : ""} ${flashId === c.id ? "flash" : ""}" data-act="preptog" data-id="${c.id}" role="checkbox" aria-checked="${ok}" tabindex="0">
       <div class="box">${ok ? "✓" : part ? n + "/" + q : ""}</div>
       <div style="min-width:0"><div class="d"><span class="q">${q}×</span>${esc(c.produit)}</div>
-        <small>${c.reference ? `<span class="ref">${esc(c.reference)}</span> · ` : ""}${c.codeBarres ? `<span class="ref">▥ ${esc(c.codeBarres)}</span> · ` : ""}${esc(clientNom(c))}</small>
+        <small>${c.codeArticle ? `<span class="ref">code ${esc(c.codeArticle)}</span> · ` : ""}${c.reference ? `<span class="ref">${esc(c.reference)}</span> · ` : ""}${c.codeBarres ? `<span class="ref">▥ ${esc(c.codeBarres)}</span> · ` : ""}${esc(clientNom(c))}</small>
         ${c.note ? `<small>${esc(c.note)}</small>` : ""}${enReliquat(c) ? `<small style="color:var(--s-commandee);font-weight:700">${esc(reliquatTxt(c))}</small>` : ""}${part ? `<small style="color:var(--s-commandee);font-weight:600">Il en manque ${q - n} : ${q - n > 1 ? "ils resteront" : "il restera"} en reliquat</small>` : ""}</div>
       ${step}
     </div>`;
@@ -1419,10 +1565,10 @@ details summary { cursor: pointer; font-weight: 600; }
     const its = aPreparer(m);
     const ok = its.filter(dansColis), reste = its.filter((c) => !dansColis(c));
     const arr = reste.filter(arrive), att = reste.filter((c) => !arrive(c) && !enReliquat(c)), rel = reste.filter((c) => !arrive(c) && enReliquat(c));
-    const partiels = arr.filter((c) => prepN(c) > 0), aFermer = ok.length + partiels.length;
+    const partiels = arr.filter((c) => prepN(c) > 0 && !c.journaliere), jManque = arr.filter((c) => c.journaliere), coches = ok.length + arr.filter((c) => prepN(c) > 0).length, aFermer = ok.length + partiels.length + jManque.length;
     const tot = ok.length + arr.length, pct = tot ? Math.round((ok.length / tot) * 100) : 0;
     const depuis = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
-    const finis = [...new Set(state.commandes.filter((c) => c.magasin === m).flatMap((c) => colisDe(c).map((x) => x.le)).filter((le) => String(le).slice(0, 10) >= depuis))].sort().reverse().slice(0, 5);
+    const finis = [...new Set(state.commandes.filter((c) => c.magasin === m).flatMap((c) => [...colisDe(c).map((x) => x.le), ...(c.journaliere && c.colisLe ? [c.colisLe] : [])]).filter((le) => String(le).slice(0, 10) >= depuis))].sort().reverse().slice(0, 5);
     return `<div class="prep-head">
         <div class="prep-title"><button data-act="prepmag" data-v="" aria-label="Changer de magasin" style="font-size:1.1rem;padding:10px 14px">←</button><h1><span class="mdot" style="background:var(--${m});width:14px;height:14px"></span>Colis ${esc(nom(m))}</h1><b style="font-family:var(--f-display);font-size:1.2rem">${ok.length}/${tot}</b></div>
         <div class="prep-prog" aria-hidden="true"><span style="width:${pct}%;background:var(--${m})"></span></div>
@@ -1432,8 +1578,9 @@ details summary { cursor: pointer; font-weight: 600; }
       ${jPrepBloc(m)}
       ${arr.length ? `<div class="prep-sec">À mettre dans le colis (${arr.length})</div>${prepBloc(arr)}` : !ok.length ? `<div class="empty"><h3>Rien à préparer pour ${esc(nom(m))}</h3><p>Les articles apparaissent ici quand la centrale les marque « Reçue ».</p></div>` : ""}
       ${ok.length ? `<div class="prep-sec">✓ Dans le colis (${ok.length})</div>${prepBloc(ok)}` : ""}
-      ${aFermer ? (state.prepConfirm ? `<div class="panel" style="display:grid;gap:10px;border-color:var(--s-recue)"><b>Fermer le colis avec ${aFermer} ligne${aFermer > 1 ? "s" : ""} ?</b>${partiels.length ? `<span style="color:var(--s-commandee);font-weight:600">${partiels.length} article${partiels.length > 1 ? "s" : ""} incomplet${partiels.length > 1 ? "s" : ""} : ce qui manque reste en reliquat pour un prochain colis.</span>` : ""}<span class="muted">Les articles envoyés disparaissent de la liste. On peut annuler juste après.</span><button class="prep-done" data-act="prepokfin" ${state.busy ? "disabled" : ""}>Oui, colis terminé</button><button data-act="prepnofin">Non, continuer</button></div>`
-          : `<button class="prep-done" data-act="prepfin">✅ Colis terminé (${aFermer})${partiels.length ? ` · ${partiels.length} en reliquat` : ""}</button>`) : ""}
+      ${aFermer ? (state.prepConfirm ? `<div class="panel" style="display:grid;gap:10px;border-color:var(--s-recue)"><b>Fermer le colis avec ${aFermer} ligne${aFermer > 1 ? "s" : ""} ?</b>${jManque.length ? `<span style="color:var(--s-manquant);font-weight:600">${jManque.length} article${jManque.length > 1 ? "s" : ""} de commande journalière non fourni${jManque.length > 1 ? "s" : ""} ou incomplet${jManque.length > 1 ? "s" : ""} : ce qui manque part en reliquat à la centrale.</span>` : ""}${partiels.length ? `<span style="color:var(--s-commandee);font-weight:600">${partiels.length} article${partiels.length > 1 ? "s" : ""} incomplet${partiels.length > 1 ? "s" : ""} : ce qui manque reste en reliquat pour un prochain colis.</span>` : ""}<span class="muted">Les articles envoyés disparaissent de la liste. On peut annuler juste après.</span><button class="prep-done" data-act="prepokfin" ${state.busy ? "disabled" : ""}>Oui, colis terminé</button><button data-act="prepnofin">Non, continuer</button></div>`
+          : coches ? `<button class="prep-done" data-act="prepfin">✅ Colis terminé (${aFermer})${partiels.length ? ` · ${partiels.length} en reliquat` : ""}${jManque.length ? ` · ${jManque.length} à la centrale` : ""}</button>`
+            : `<button class="ghost" data-act="prepfin" style="justify-self:center">Rien de disponible : tout passer à la centrale (${jManque.length})</button>`) : ""}
       ${rel.length ? `<div class="prep-sec" style="color:var(--s-commandee)">Reliquats à envoyer plus tard (${rel.length})</div><p class="muted" style="margin:0 2px">Quand l'article arrive, cochez-le ou scannez-le : il repasse dans le colis.</p>${prepBloc(rel)}` : ""}
       ${att.length ? `<details class="panel"><summary>Commandés, pas encore arrivés (${att.length})</summary><p class="muted" style="margin:8px 0">Si l'article est là quand même, cochez-le ou scannez-le.</p>${prepBloc(att)}</details>` : ""}
       ${finis.length ? `<details class="panel"><summary>Colis terminés récemment (${finis.length})</summary><div style="display:grid;gap:8px;margin-top:10px">${finis.map((le) => { const n = state.commandes.filter((c) => c.magasin === m && c.colisLe === le).length; return `<div class="row spread"><span>${esc(fmt(le))} · ${n} ligne${n > 1 ? "s" : ""}</span><button class="ghost" data-act="prepundo" data-v="${esc(le)}">Rouvrir</button></div>`; }).join("")}</div></details>` : ""}`;
@@ -1551,7 +1698,7 @@ details summary { cursor: pointer; font-weight: 600; }
   window.addEventListener("popstate", () => { if (document.getElementById("scanner")) fermerScanner(); });
 
   // Mise à jour automatique : si une nouvelle version est en ligne, la page se recharge (contourne le cache de l'iPad).
-  const VERSION = "20261130164242";
+  const VERSION = "20261130170345";
   async function verifierVersion() {
     try {
       const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
