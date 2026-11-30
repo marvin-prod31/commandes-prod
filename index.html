@@ -99,6 +99,7 @@ form.new .c2 { grid-column: span 2; } form.new .c3 { grid-column: span 3; } form
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; background: var(--surface-2); padding: 4px; border-radius: 9px; width: fit-content; max-width: 100%; }
 .tabs button { border: 0; background: transparent; padding: 6px 11px; font-weight: 500; color: var(--muted); }
 .tabs button.on { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.tabs .jl-n { display: inline-block; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: var(--s-manquant); color: #fff; font-size: .7rem; line-height: 18px; text-align: center; font-weight: 700; }
 .tabs .n { font-variant-numeric: tabular-nums; margin-left: 4px; opacity: .75; }
 .cards { display: grid; gap: 10px; }
 /* Formulaire en 3 zones (demande de Marvin 26/11) : client en haut, recherche au milieu, récapitulatif en bas. */
@@ -201,6 +202,24 @@ form.new .c2 { grid-column: span 2; } form.new .c3 { grid-column: span 3; } form
 .settings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 720px) { .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 details summary { cursor: pointer; font-weight: 600; }
+/* Journal de liaison (demande de Marvin 30/11) : fichiers PDF / Excel envoyés par les magasins. */
+.jl-list { display: grid; gap: 8px; }
+.jl-item { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.jl-item.neuf { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+.jl-ico { width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; font-size: .7rem; color: #fff; font-family: var(--f-display); }
+.jl-ico.pdf { background: #c0322b; } .jl-ico.xls { background: #1d7a46; } .jl-ico.autre { background: var(--muted); }
+.jl-item .fn { font-weight: 600; overflow-wrap: anywhere; }
+.jl-item small { display: block; color: var(--muted); }
+.jl-item .msg { margin-top: 4px; padding: 6px 10px; background: var(--surface-2); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.jl-item .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 720px) { .jl-item { grid-template-columns: 40px minmax(0, 1fr); } .jl-item .acts { grid-column: 1 / -1; justify-content: flex-start; } }
+.jl-drop { display: grid; place-items: center; gap: 6px; text-align: center; padding: 22px 16px; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); cursor: pointer; }
+.jl-drop b { font-size: 1.05rem; }
+.jl-drop { width: 100%; font-weight: 500; color: var(--fg); }
+.jl-tag { display: inline-block; font-size: .75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin: 4px 4px 0 0; }
+.jl-tag.attente { background: var(--s-envoyee-bg); color: var(--s-envoyee); }
+.jl-tag.ok { background: var(--s-recue-bg); color: var(--s-recue); }
+.jl-tag.vu { background: var(--surface-2); color: var(--muted); }
 /* Écran Préparation (demande de Marvin 30/11) : téléphones Android des préparatrices de Colomiers, gros boutons. */
 .prep-mags { display: grid; gap: 12px; }
 .prep-mag { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 14px; align-items: center; text-align: left; padding: 18px 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); }
@@ -266,11 +285,13 @@ details summary { cursor: pointer; font-weight: 600; }
   <div class="empty"><h3>Chargement des commandes…</h3><p>Choisissez votre magasin ou la centrale en haut de la page.</p></div>
 </main>
 <div class="toast" id="toast" hidden></div>
+<!-- Hors de #app pour ne pas être recréé pendant que la fenêtre de choix du fichier est ouverte. -->
+<input id="jl-file" type="file" hidden accept=".pdf,.xls,.xlsx,.xlsm,.csv,.ods,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=20261130115052"></script>
+<script src="config.js?v=20261130164103"></script>
 <script>
 (() => {
   const MAGS = ["m1", "m2", "m3", "m4"];
@@ -289,7 +310,7 @@ details summary { cursor: pointer; font-weight: 600; }
     db: null, readonly: false, loaded: false, failed: "",
     commandes: [], noms: { ...DEFAULT_NOMS },
     route: "", magFilter: "actives", cFilter: "envoyee", cGroup: "marque", cSearch: "",
-    selected: new Set(), mSearch: "", artQ: "", manuelArt: false, ma: {}, donFor: null, missingFor: null, confirmDel: null, busy: false, settingsOpen: false, vendeurs: {}, vNew: "", editId: null, editDraft: {}, extraArts: [], manuel: false, xFour: "", demandes: [], aEnvoyer: [], vueTous: false, vuePrep: false, prepMag: "", prepConfirm: false, prepTape: "", articles: {},
+    selected: new Set(), mSearch: "", artQ: "", manuelArt: false, ma: {}, donFor: null, missingFor: null, confirmDel: null, busy: false, settingsOpen: false, vendeurs: {}, vNew: "", editId: null, editDraft: {}, extraArts: [], manuel: false, xFour: "", demandes: [], aEnvoyer: [], vueTous: false, vuePrep: false, prepMag: "", prepConfirm: false, prepTape: "", articles: {}, vueJournal: false, journal: [], jMsg: "", jFile: null, jFilter: "afaire", jDel: null,
   };
   const $ = (s) => document.querySelector(s);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -338,7 +359,7 @@ details summary { cursor: pointer; font-weight: 600; }
     state.db = firebase.firestore();
     state.auth.onAuthStateChanged((u) => {
       unsubs.forEach((f) => f()); unsubs = [];
-      state.commandes = []; state.demandes = []; state.aEnvoyer = []; state.loaded = false; state.failed = ""; state.vueTous = false; state.vuePrep = false;
+      state.commandes = []; state.demandes = []; state.aEnvoyer = []; state.loaded = false; state.failed = ""; state.vueTous = false; state.vuePrep = false; state.vueJournal = false; state.journal = []; state.jFile = null; state.jMsg = "";
       state.route = u ? (ROLE_PAR_EMAIL[(u.email || "").toLowerCase()] || "inconnu") : "";
       render();
       if (u && state.route !== "inconnu") listen();
@@ -360,6 +381,12 @@ details summary { cursor: pointer; font-weight: 600; }
       state.noms = { ...DEFAULT_NOMS, ...((d && d.noms) || {}) };
       render();
     }, () => {}));
+    // Journal de liaison : la centrale et Colomiers voient tous les fichiers, chaque magasin les siens.
+    const jq = state.route === "centrale" || VOIT_TOUT.includes(state.route) ? state.db.collection("journal").orderBy("envoyeLe", "desc").limit(300) : state.db.collection("journal").where("magasin", "==", state.route);
+    unsubs.push(jq.onSnapshot((snap) => {
+      state.journal = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.envoyeLe).localeCompare(String(a.envoyeLe)));
+      state.journalPret = true; render();
+    }, (e) => console.error(e)));
     let q = state.db.collection("commandes");
     if (state.route !== "centrale" && !VOIT_TOUT.includes(state.route)) q = q.where("magasin", "==", state.route);
     if (state.route !== "centrale" && !VOIT_TOUT.includes(state.route)) {
@@ -408,8 +435,20 @@ details summary { cursor: pointer; font-weight: 600; }
     toast("🔔 " + txt);
     try { if ("Notification" in window && Notification.permission === "granted") new Notification("Commande d'un magasin", { body: txt }); } catch {}
   }
+  // Alerte dans l'application quand un fichier arrive (centrale et Colomiers).
+  const jVus = new Set(); let jPremier = true;
+  function notifierJournal() {
+    const r = state.route; if (!(r === "centrale" || VOIT_TOUT.includes(r)) || !state.journalPret) return;
+    const nouveaux = state.journal.filter((j) => !jVus.has(j.id)); nouveaux.forEach((j) => jVus.add(j.id));
+    if (r === "centrale") { const n = jAFaire().length; try { document.title = (n ? "(" + n + ") " : "") + "Commandes magasins"; } catch {} }
+    if (jPremier) { jPremier = false; return; }
+    const j = nouveaux.find((x) => x.magasin !== r); if (!j) return;
+    const txt = nom(j.magasin) + " a envoyé un fichier : " + j.nomFichier;
+    toast("📎 " + txt);
+    try { if ("Notification" in window && Notification.permission === "granted") new Notification("Journal de liaison", { body: txt }); } catch {}
+  }
   function render() {
-    notifierQuestions();
+    notifierQuestions(); notifierJournal();
     renderNav();
     const conn = $("#conn");
     conn.textContent = state.failed ? "hors ligne" : state.loaded ? (state.readonly ? "lecture seule" : "en ligne") : "connexion…";
@@ -423,9 +462,10 @@ details summary { cursor: pointer; font-weight: 600; }
     let selStart = null, selEnd = null; try { if (focusId) { selStart = ae.selectionStart; selEnd = ae.selectionEnd; } } catch {}
     const nomsVals = {}; document.querySelectorAll("#noms input").forEach((i) => (nomsVals[i.id] = i.value));
     const missVal = $("#miss-note") ? $("#miss-note").value : "";
-    app.innerHTML = r === "centrale" ? centralView() : (state.vuePrep && VOIT_TOUT.includes(r)) ? prepView() : (state.vueTous && VOIT_TOUT.includes(r)) ? centralView(true) : storeView(r);
+    app.innerHTML = state.vueJournal && (r === "centrale" || JOURNAL_MAGS.includes(r)) ? journalView() : r === "centrale" ? centralView() : (state.vuePrep && VOIT_TOUT.includes(r)) ? prepView() : (state.vueTous && VOIT_TOUT.includes(r)) ? centralView(true) : storeView(r);
     try { document.documentElement.style.setProperty("--hdr", document.querySelector("header.top").offsetHeight + "px"); } catch {}
     if (r !== "centrale") { restoreDraft(); syncAutre(); appliquerVerrou(); }
+    const jm = $("#jl-msg"); if (jm && document.activeElement !== jm) jm.value = state.jMsg;
     const vp = $("#vendeurs-panel"); if (vp) { vp.open = !!state.vendeursOpen; vp.addEventListener("toggle", () => (state.vendeursOpen = vp.open)); }
     const det = $("#settings"); if (det) { det.open = state.settingsOpen; det.addEventListener("toggle", () => (state.settingsOpen = det.open)); }
     Object.entries(nomsVals).forEach(([k, v]) => { const i = document.getElementById(k); if (i) i.value = v; });
@@ -437,8 +477,13 @@ details summary { cursor: pointer; font-weight: 600; }
     const r = state.route;
     if (!r || r === "inconnu") { $("#roles").innerHTML = ""; return; }
     const label = r === "centrale" ? "Centrale d'achat" : nom(r);
-    const v = state.vuePrep ? "prep" : state.vueTous ? "tous" : "";
-    const vues = VOIT_TOUT.includes(r) ? `<div class="tabs">${[["", "Mon magasin"], ["tous", "Tous les magasins"], ["prep", "📦 Préparation"]].map(([k, l]) => `<button class="${v === k ? "on" : ""}" data-act="vue" data-v="${k}">${l}</button>`).join("")}</div>` : "";
+    const v0 = state.vuePrep ? "prep" : state.vueTous ? "tous" : "";
+    const nj = r === "centrale" ? jAFaire().length : 0;
+    const v = state.vueJournal ? "journal" : v0;
+    const onglets = VOIT_TOUT.includes(r) ? [["", "Mon magasin"], ["tous", "Tous les magasins"], ["prep", "📦 Préparation"]]
+      : JOURNAL_MAGS.includes(r) ? [["", "Mes commandes"], ["journal", "📎 Journal de liaison"]]
+      : r === "centrale" ? [["", "Commandes"], ["journal", `📎 Journal de liaison${nj ? `<span class="jl-n">${nj}</span>` : ""}`]] : null;
+    const vues = onglets ? `<div class="tabs">${onglets.map(([k, l]) => `<button class="${v === k ? "on" : ""}" data-act="vue" data-v="${k}">${l}</button>`).join("")}</div>` : "";
     $("#roles").innerHTML = `<span class="who">Connecté : <b>${esc(label)}</b></span>${vues}<button class="ghost" data-act="logout">Se déconnecter</button>`;
   }
 
@@ -987,6 +1032,7 @@ details summary { cursor: pointer; font-weight: 600; }
   document.addEventListener("input", (e) => {
     if (e.target.id === "v-new") state.vNew = e.target.value;
     if (e.target.id === "prep-cb") state.prepTape = e.target.value;
+    if (e.target.id === "jl-msg") state.jMsg = e.target.value;
     if (e.target.closest("#editform") && e.target.name) state.editDraft[e.target.name] = e.target.value;
     if (e.target.id === "f-ref") autofillFromRef(e.target);
     if (e.target.id === "f-cb") autofillFromCb(e.target);
@@ -1005,11 +1051,13 @@ details summary { cursor: pointer; font-weight: 600; }
   document.addEventListener("change", (e) => {
     const t = e.target;
     if (t.closest("#editform") && t.name) state.editDraft[t.name] = t.value;
+    if (t.id === "jl-file") { const f = t.files && t.files[0]; if (f) { const err = verifFichier(f); if (err) toast(err); else state.jFile = f; t.value = ""; render(); } return; }
     if (t.dataset.act === "sel") { t.checked ? state.selected.add(t.dataset.id) : state.selected.delete(t.dataset.id); render(); }
   });
   document.addEventListener("submit", (e) => {
     e.preventDefault();
     const f = e.target;
+    if (f.id === "jl-form") { envoyerFichier(); return; }
     if (f.id === "prep-type") {
       const r = prepCode(f.querySelector("#prep-cb").value);
       if (r) { toast((r.k === "ok" ? "✓ " : "⚠ ") + r.t); bip(r.k === "ok"); state.prepTape = ""; f.querySelector("#prep-cb").value = ""; render(); }
@@ -1105,12 +1153,21 @@ details summary { cursor: pointer; font-weight: 600; }
     const b = e.target.closest("[data-act]"); if (!b || b.dataset.act === "sel") return;
     const act = b.dataset.act, id = b.dataset.id, c = id ? byId(id) : null;
     switch (act) {
-      case "vue": state.vueTous = b.dataset.v === "tous"; state.vuePrep = b.dataset.v === "prep"; try { localStorage.setItem("cmd-vue", b.dataset.v); } catch {} state.selected.clear(); render(); window.scrollTo(0, 0); break;
+      case "vue": state.vueTous = b.dataset.v === "tous"; state.vuePrep = b.dataset.v === "prep"; state.vueJournal = b.dataset.v === "journal"; if (VOIT_TOUT.includes(state.route)) try { localStorage.setItem("cmd-vue", b.dataset.v); } catch {} state.selected.clear(); render(); window.scrollTo(0, 0); break;
       case "prepmag": state.prepMag = b.dataset.v || ""; state.prepConfirm = false; try { localStorage.setItem("cmd-prep-mag", state.prepMag); } catch {} render(); window.scrollTo(0, 0); break;
       case "preptog": if (c) prepSet(c, prepN(c) >= resteQ(c) ? 0 : resteQ(c)); break;
       case "prepplus": if (c) prepSet(c, Math.min(resteQ(c), prepN(c) + 1)); break;
       case "prepmoins": if (c) prepSet(c, Math.max(0, prepN(c) - 1)); break;
       case "prepscan": ouvrirScanner(); break;
+      case "jopen": { const j = jById(id); if (j) ouvrirFichier(j, b); break; }
+      case "jtraite": { const j = jById(id); if (j) guard(() => state.db.collection("journal").doc(j.id).update(b.dataset.v === "0" ? { traite: false, traiteLe: "" } : { traite: true, traiteLe: new Date().toISOString(), vuCentrale: true }), b.dataset.v === "0" ? "Remis à traiter" : "Noté : commande passée, le magasin le voit"); break; }
+      case "jprep": { const j = jById(id); if (j) guard(() => state.db.collection("journal").doc(j.id).update(b.dataset.v === "0" ? { prepare: false, prepareLe: "" } : { prepare: true, prepareLe: new Date().toISOString() }), b.dataset.v === "0" ? "Remis à préparer" : "Noté : préparé"); break; }
+      case "jfilter": state.jFilter = b.dataset.v; render(); break;
+      case "jaskdel": state.jDel = id; render(); break;
+      case "jnodel": state.jDel = null; render(); break;
+      case "jdel": { const j = jById(id); state.jDel = null; if (j) guard(() => supprimerFichier(j), "Fichier supprimé"); break; }
+      case "jclear": state.jFile = null; render(); break;
+      case "jpick": { const i = $("#jl-file"); i.value = ""; i.click(); break; }
       case "prepfin": state.prepConfirm = true; render(); break;
       case "prepnofin": state.prepConfirm = false; render(); break;
       case "prepokfin": terminerColis(); break;
@@ -1162,6 +1219,113 @@ details summary { cursor: pointer; font-weight: 600; }
       }
     }
   });
+
+  // ---------- Journal de liaison (demande de Marvin 30/11) ----------
+  // Muret, Pamiers et Dax envoient un fichier de commande (PDF ou Excel) avec un petit message.
+  // Il arrive chez la centrale (« Commande passée ») et dans la Préparation de Colomiers (« Préparé »).
+  // Stockage gratuit : le fichier est découpé en morceaux de ~650 Ko dans Firestore (collection journalMorceaux),
+  // pour rester dans l'offre gratuite Spark (Firebase Storage demanderait le forfait payant Blaze).
+  const JOURNAL_MAGS = ["m2", "m3", "m4"];
+  const J_MAX = 5 * 1024 * 1024, J_MORCEAU = 650000; // octets
+  const J_TYPES = /\.(pdf|xlsx|xls|xlsm|csv|ods)$/i;
+  const jById = (id) => state.journal.find((j) => j.id === id);
+  const jAFaire = () => state.journal.filter((j) => !j.traite);
+  const jAPreparer = (m) => state.journal.filter((j) => j.magasin === m && !j.prepare);
+  const jTaille = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(n / 1024)) + " Ko";
+  const jType = (n) => /\.pdf$/i.test(n) ? "pdf" : /\.(xlsx|xls|xlsm|csv|ods)$/i.test(n) ? "xls" : "autre";
+  function verifFichier(f) {
+    if (!J_TYPES.test(f.name)) return "Seuls les fichiers PDF ou Excel peuvent être envoyés.";
+    if (f.size > J_MAX) return "Fichier trop lourd (" + jTaille(f.size) + ") : 5 Mo maximum.";
+    if (!f.size) return "Ce fichier est vide.";
+    return "";
+  }
+  function b64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+  async function envoyerFichier() {
+    const f = state.jFile, r = state.route;
+    if (!f) { toast("Choisissez d'abord un fichier."); return; }
+    const err = verifFichier(f); if (err) { toast(err); return; }
+    await guard(async () => {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const ref = state.db.collection("journal").doc(), n = Math.ceil(bytes.length / J_MORCEAU);
+      const batch = state.db.batch();
+      for (let i = 0; i < n; i++) batch.set(state.db.collection("journalMorceaux").doc(ref.id + "_" + i), { magasin: r, journal: ref.id, i, data: b64(bytes.subarray(i * J_MORCEAU, (i + 1) * J_MORCEAU)) });
+      batch.set(ref, { magasin: r, nomFichier: f.name.slice(0, 200), typeFichier: f.type || "", taille: bytes.length, morceaux: n, message: norm(state.jMsg).slice(0, 1000), envoyeLe: new Date().toISOString(), vuCentrale: false, traite: false, prepare: false });
+      await batch.commit();
+      state.jFile = null; state.jMsg = "";
+    }, "Fichier envoyé à la centrale et à Colomiers");
+  }
+  async function ouvrirFichier(j, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const docs = await Promise.all(Array.from({ length: j.morceaux || 1 }, (_, i) => state.db.collection("journalMorceaux").doc(j.id + "_" + i).get()));
+      if (docs.some((d) => !d.exists)) throw new Error("morceau manquant");
+      const parts = docs.map((d) => { const bin = atob(d.data().data), u = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k); return u; });
+      const type = j.typeFichier || (jType(j.nomFichier) === "pdf" ? "application/pdf" : "application/octet-stream");
+      const url = URL.createObjectURL(new Blob(parts, { type }));
+      const a = document.createElement("a"); a.href = url; a.download = j.nomFichier || "fichier"; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (state.route === "centrale" && !j.vuCentrale) state.db.collection("journal").doc(j.id).update({ vuCentrale: true }).catch(() => {});
+    } catch (e) { console.error(e); toast(e && e.code === "permission-denied" ? "Action non autorisée pour ce compte." : "Ouverture impossible : vérifiez la connexion et réessayez."); }
+    finally { if (btn) btn.disabled = false; }
+  }
+  async function supprimerFichier(j) {
+    const batch = state.db.batch();
+    for (let i = 0; i < (j.morceaux || 1); i++) batch.delete(state.db.collection("journalMorceaux").doc(j.id + "_" + i));
+    batch.delete(state.db.collection("journal").doc(j.id));
+    await batch.commit();
+  }
+  function jEtat(j) {
+    return `${j.traite ? `<span class="jl-tag ok">✓ Commande passée par la centrale${j.traiteLe ? " · " + esc(fmt(j.traiteLe)) : ""}</span>` : j.vuCentrale ? `<span class="jl-tag vu">Ouvert par la centrale</span>` : `<span class="jl-tag attente">Pas encore ouvert par la centrale</span>`}${j.prepare ? `<span class="jl-tag ok">✓ Préparé par ${esc(nom("m1"))}</span>` : ""}`;
+  }
+  function jItem(j, opts = {}) {
+    const r = state.route, t = jType(j.nomFichier);
+    const peutSuppr = r === "centrale" || (j.magasin === r && !j.vuCentrale && !j.traite && !j.prepare);
+    const acts = [`<button class="primary" data-act="jopen" data-id="${j.id}">Ouvrir</button>`];
+    if (r === "centrale") acts.push(j.traite ? `<button class="ghost" data-act="jtraite" data-id="${j.id}" data-v="0">Remettre à traiter</button>` : `<button class="s-recue" data-act="jtraite" data-id="${j.id}">✓ Commande passée</button>`);
+    if (opts.prep) acts.push(j.prepare ? `<button class="ghost" data-act="jprep" data-id="${j.id}" data-v="0">Remettre à préparer</button>` : `<button class="s-recue" data-act="jprep" data-id="${j.id}">✓ Préparé</button>`);
+    if (peutSuppr) acts.push(state.jDel === j.id ? `<button class="s-manquant" data-act="jdel" data-id="${j.id}">Oui, supprimer</button><button class="ghost" data-act="jnodel">Non</button>` : `<button class="ghost" data-act="jaskdel" data-id="${j.id}">Supprimer</button>`);
+    return `<div class="jl-item ${r === "centrale" && !j.vuCentrale ? "neuf" : ""}">
+      <div class="jl-ico ${t}">${t === "pdf" ? "PDF" : t === "xls" ? "XLS" : "FICH"}</div>
+      <div style="min-width:0">
+        <div class="fn">${r === "centrale" && !j.vuCentrale ? `<span class="new-badge">Nouveau</span> ` : ""}${esc(j.nomFichier)}</div>
+        <small>${opts.mag ? magTag(j.magasin) + " · " : ""}${esc(fmt(j.envoyeLe))} · ${jTaille(j.taille || 0)}</small>
+        ${j.message ? `<div class="msg">${esc(j.message)}</div>` : ""}
+        <div>${jEtat(j)}</div>
+      </div>
+      <div class="acts">${acts.join("")}</div>
+    </div>`;
+  }
+  function journalView() {
+    const r = state.route;
+    if (r === "centrale") {
+      const all = state.journal, afaire = jAFaire();
+      const list = state.jFilter === "tout" ? all : afaire;
+      const total = all.reduce((s, j) => s + (j.taille || 0), 0);
+      return `<div class="row spread"><h1>Journal de liaison</h1><span class="muted" style="font-size:.85rem">${all.length} fichier${all.length > 1 ? "s" : ""} · ${jTaille(total)} utilisés sur ~1 000 Mo gratuits</span></div>
+        <p class="muted" style="margin:0">Fichiers de commande (PDF, Excel) envoyés par ${JOURNAL_MAGS.map(nom).join(", ")}. Cliquez « Commande passée » quand c'est fait : le magasin le voit.</p>
+        <div class="tabs"><button class="${state.jFilter !== "tout" ? "on" : ""}" data-act="jfilter" data-v="afaire">À traiter<span class="n">${afaire.length}</span></button><button class="${state.jFilter === "tout" ? "on" : ""}" data-act="jfilter" data-v="tout">Tout l'historique<span class="n">${all.length}</span></button></div>
+        ${list.length ? `<div class="jl-list">${list.map((j) => jItem(j, { mag: true })).join("")}</div>` : `<div class="empty"><h3>${state.jFilter === "tout" ? "Aucun fichier reçu" : "Rien à traiter"}</h3><p>Les fichiers envoyés par les magasins arrivent ici.</p></div>`}`;
+    }
+    const f = state.jFile;
+    const mine = state.journal;
+    return `<div class="row spread"><h1>Journal de liaison</h1></div>
+      <form id="jl-form" class="panel" style="display:grid;gap:12px" autocomplete="off">
+        <h2>Envoyer un fichier de commande</h2>
+        <p class="muted" style="margin:0">Le fichier part au nom de <b>${esc(nom(r))}</b> à la centrale et à ${esc(nom("m1"))} (préparation des colis). PDF ou Excel, 5 Mo maximum.</p>
+        ${f ? `<div class="jl-item"><div class="jl-ico ${jType(f.name)}">${jType(f.name) === "pdf" ? "PDF" : "XLS"}</div><div style="min-width:0"><div class="fn">${esc(f.name)}</div><small>${jTaille(f.size)}</small></div><div class="acts"><button type="button" class="ghost" data-act="jclear">Changer</button></div></div>`
+          : `<button type="button" class="jl-drop" data-act="jpick"><span style="font-size:1.8rem">📎</span><b>Choisir un fichier PDF ou Excel</b><span class="muted">sur l'iPad : « Parcourir » puis le fichier</span></button>`}
+        <div style="display:grid;gap:4px"><label class="label" for="jl-msg">Message (facultatif)</label><textarea id="jl-msg" rows="2" maxlength="1000" placeholder="Ex. : commande L'Oréal de la semaine, urgent pour jeudi"></textarea></div>
+        <div class="row"><button class="primary" type="submit" ${!f || state.busy ? "disabled" : ""}>${state.busy ? "Envoi…" : "Envoyer"}</button></div>
+      </form>
+      <h2>Fichiers envoyés</h2>
+      ${mine.length ? `<div class="jl-list">${mine.map((j) => jItem(j)).join("")}</div>` : `<div class="empty"><h3>Aucun fichier envoyé</h3><p>Vos envois apparaîtront ici, avec leur suivi.</p></div>`}`;
+  }
+  // Dans la Préparation de Colomiers : les fichiers du magasin choisi, à préparer.
+  function jPrepBloc(m) {
+    const its = jAPreparer(m);
+    if (!its.length) return "";
+    return `<div class="prep-sec">📎 Fichiers de commande de ${esc(nom(m))} (${its.length})</div><div class="jl-list">${its.map((j) => jItem(j, { prep: true })).join("")}</div>`;
+  }
 
   // ---------- Préparation des colis (demande de Marvin 30/11) ----------
   // Prod Colomiers prépare la marchandise arrivée à la centrale, un colis par magasin.
@@ -1246,7 +1410,8 @@ details summary { cursor: pointer; font-weight: 600; }
         <div class="prep-mags">${PREP_MAGS.map((x) => {
           const its = aPreparer(x), arr = its.filter(arrive), ok = its.filter(dansColis);
           return `<button class="prep-mag" data-act="prepmag" data-v="${x}" style="border-color:color-mix(in srgb, var(--${x}) 40%, var(--line))"><span class="bar" style="background:var(--${x})"></span>
-            <span style="min-width:0"><span class="nm" style="display:block">${esc(nom(x))}</span><span class="sub">${arr.length ? `${arr.length} article${arr.length > 1 ? "s" : ""} arrivé${arr.length > 1 ? "s" : ""}${ok.length ? ` · ${ok.length} dans le colis` : ""}` : "Rien d'arrivé pour l'instant"}${its.length - arr.length ? ` · ${its.length - arr.length} en attente` : ""}</span></span>
+            <span style="min-width:0"><span class="nm" style="display:block">${esc(nom(x))}</span><span class="sub">${arr.length ? `${arr.length} article${arr.length > 1 ? "s" : ""} arrivé${arr.length > 1 ? "s" : ""}${ok.length ? ` · ${ok.length} dans le colis` : ""}` : "Rien d'arrivé pour l'instant"}${its.length - arr.length ? ` · ${its.length - arr.length} en attente` : ""}</span>
+            ${jAPreparer(x).length ? `<span class="sub" style="display:block;color:var(--accent);font-weight:600">📎 ${jAPreparer(x).length} fichier${jAPreparer(x).length > 1 ? "s" : ""} de commande</span>` : ""}</span>
             <span class="big" style="color:var(--${x})">${arr.length - ok.length > 0 ? arr.length - ok.length : ok.length ? "✓" : "0"}</span></button>`;
         }).join("")}</div>
         ${tape}`;
@@ -1264,6 +1429,7 @@ details summary { cursor: pointer; font-weight: 600; }
         ${scanBtn}
       </div>
       ${tape}
+      ${jPrepBloc(m)}
       ${arr.length ? `<div class="prep-sec">À mettre dans le colis (${arr.length})</div>${prepBloc(arr)}` : !ok.length ? `<div class="empty"><h3>Rien à préparer pour ${esc(nom(m))}</h3><p>Les articles apparaissent ici quand la centrale les marque « Reçue ».</p></div>` : ""}
       ${ok.length ? `<div class="prep-sec">✓ Dans le colis (${ok.length})</div>${prepBloc(ok)}` : ""}
       ${aFermer ? (state.prepConfirm ? `<div class="panel" style="display:grid;gap:10px;border-color:var(--s-recue)"><b>Fermer le colis avec ${aFermer} ligne${aFermer > 1 ? "s" : ""} ?</b>${partiels.length ? `<span style="color:var(--s-commandee);font-weight:600">${partiels.length} article${partiels.length > 1 ? "s" : ""} incomplet${partiels.length > 1 ? "s" : ""} : ce qui manque reste en reliquat pour un prochain colis.</span>` : ""}<span class="muted">Les articles envoyés disparaissent de la liste. On peut annuler juste après.</span><button class="prep-done" data-act="prepokfin" ${state.busy ? "disabled" : ""}>Oui, colis terminé</button><button data-act="prepnofin">Non, continuer</button></div>`
@@ -1385,7 +1551,7 @@ details summary { cursor: pointer; font-weight: 600; }
   window.addEventListener("popstate", () => { if (document.getElementById("scanner")) fermerScanner(); });
 
   // Mise à jour automatique : si une nouvelle version est en ligne, la page se recharge (contourne le cache de l'iPad).
-  const VERSION = "20261130115052";
+  const VERSION = "20261130164103";
   async function verifierVersion() {
     try {
       const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
