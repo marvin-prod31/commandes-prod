@@ -297,7 +297,7 @@ details summary { cursor: pointer; font-weight: 600; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=20261130170345"></script>
+<script src="config.js?v=20261207134100"></script>
 <script>
 (() => {
   const MAGS = ["m1", "m2", "m3", "m4"];
@@ -1018,8 +1018,8 @@ details summary { cursor: pointer; font-weight: 600; }
   function syncAutre() { syncVendeur(); syncMarque(); }
   function syncVendeur() { const sel = $("#f-vendeur"), o = $("#f-vendeur-autre"); if (sel && o) { o.hidden = sel.value !== "__autre"; o.required = !o.hidden; } }
   function syncMarque() { const sel = $("#f-marque"), o = $("#f-marque-autre"); if (sel && o) { o.hidden = sel.value !== "__autre"; o.required = !o.hidden; } }
-  function saveDraft() { const f = $("#newform"); if (!f) return; const d = {}; DRAFT_FIELDS.forEach((k) => (d[k] = f.elements[k].value)); try { localStorage.setItem("cmd-draft-" + state.route, JSON.stringify(d)); } catch {} }
-  function restoreDraft() { const f = $("#newform"); if (!f) return; if (state.extraRoute !== state.route) { state.extraRoute = state.route; loadExtra(); } try { const v = localStorage.getItem("cmd-vendeur-" + state.route); if (v && !f.elements.vendeur.value) f.elements.vendeur.value = v; } catch {} let d = null; try { d = JSON.parse(localStorage.getItem("cmd-draft-" + state.route) || "null"); } catch {} if (d) DRAFT_FIELDS.forEach((k) => { if (d[k] != null && d[k] !== "") f.elements[k].value = d[k]; }); }
+  function saveDraft() { const f = $("#newform"); if (!f) return; const d = {}; DRAFT_FIELDS.forEach((k) => (d[k] = f.elements[k].value)); d._jour = today(); try { localStorage.setItem("cmd-draft-" + state.route, JSON.stringify(d)); } catch {} }
+  function restoreDraft() { const f = $("#newform"); if (!f) return; if (state.extraRoute !== state.route) { state.extraRoute = state.route; loadExtra(); } try { const v = localStorage.getItem("cmd-vendeur-" + state.route); if (v && !f.elements.vendeur.value) f.elements.vendeur.value = v; } catch {} let d = null; try { d = JSON.parse(localStorage.getItem("cmd-draft-" + state.route) || "null"); } catch {} if (d) DRAFT_FIELDS.forEach((k) => { if (k === "dateCommande" && d._jour !== today()) return; if (d[k] != null && d[k] !== "") f.elements[k].value = d[k]; }); }
   function clearDraft() { try { localStorage.removeItem("cmd-draft-" + state.route); } catch {} }
 
   // ---------- Events ----------
@@ -1100,11 +1100,22 @@ details summary { cursor: pointer; font-weight: 600; }
         state.extraArts = []; saveExtra(); state.manuel = false; state.artQ = ""; state.manuelArt = false; state.ma = {}; artTrouves = [];
         const nf = $("#newform"); if (nf) { nf.reset(); const dt = $("#f-date"); if (dt) dt.value = today(); syncAutre(); }
       };
+      // 07/12 : le formulaire est vidé dès l'envoi, sans attendre la réponse du serveur (sur un iPad à la connexion lente,
+      // l'attente pouvait laisser le formulaire rempli alors que la commande apparaissait déjà dans la liste).
+      // En cas d'échec, on remet ce qui avait été saisi.
+      const saisie = JSON.stringify({ ...Object.fromEntries(DRAFT_FIELDS.map((k) => [k, f.elements[k].value])), _jour: today() }), panier = state.extraArts;
       guard(async () => {
-        for (const doc of docs) await state.db.collection("commandes").add(doc);
-        for (const l of lignes) { try { const k = refKey(l.reference); if (k) await state.db.collection("articles").doc(k).set({ reference: l.reference, designation: l.produit, marque: l.marque, ...(l.codeBarres ? { codeBarres: l.codeBarres } : {}), majLe: now }); } catch (e) { console.error(e); } }
-        if (nouveauVendeur) { try { await enregistrerVendeurs(state.route, [...vendeursDe(state.route), d.vendeur]); } catch (e) { console.error(e); } }
+        const envois = docs.map((doc) => state.db.collection("commandes").add(doc));
         viderFormulaire(); setTimeout(() => { viderFormulaire(); window.scrollTo({ top: 0, behavior: "smooth" }); $("#f-client")?.focus(); }, 0);
+        // La confirmation du serveur est attendue en arrière-plan : le formulaire reste utilisable pour le client suivant.
+        Promise.all(envois).then(async () => {
+          for (const l of lignes) { try { const k = refKey(l.reference); if (k) await state.db.collection("articles").doc(k).set({ reference: l.reference, designation: l.produit, marque: l.marque, ...(l.codeBarres ? { codeBarres: l.codeBarres } : {}), majLe: now }); } catch (e) { console.error(e); } }
+          if (nouveauVendeur) { try { await enregistrerVendeurs(state.route, [...vendeursDe(state.route), d.vendeur]); } catch (e) { console.error(e); } }
+        }, (e) => {
+          console.error(e);
+          try { localStorage.setItem("cmd-draft-" + state.route, saisie); } catch {} state.extraArts = panier; saveExtra(); render();
+          toast(e && e.code === "permission-denied" ? "Action non autorisée pour ce compte." : "L'envoi de la commande a échoué : la saisie a été remise dans le formulaire. Réessayez.");
+        });
       }, (docs.length > 1 ? docs.length + " articles envoyés à " : "Commande envoyée à ") + (dest ? nom(dest) : "la centrale"));
     } else if (f.dataset.don) {
       // Livraison partielle par la centrale (demande de Marvin 26/11) : la quantité donnée devient une ligne « reçue »,
@@ -1698,7 +1709,7 @@ details summary { cursor: pointer; font-weight: 600; }
   window.addEventListener("popstate", () => { if (document.getElementById("scanner")) fermerScanner(); });
 
   // Mise à jour automatique : si une nouvelle version est en ligne, la page se recharge (contourne le cache de l'iPad).
-  const VERSION = "20261130170345";
+  const VERSION = "20261207134100";
   async function verifierVersion() {
     try {
       const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
