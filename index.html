@@ -297,7 +297,7 @@ details summary { cursor: pointer; font-weight: 600; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=20261222142309"></script>
+<script src="config.js?v=20261222145902"></script>
 <script>
 (() => {
   const MAGS = ["m1", "m2", "m3", "m4"];
@@ -350,7 +350,7 @@ details summary { cursor: pointer; font-weight: 600; }
   const norm = (s) => String(s || "").trim();
   const brandKey = (s) => norm(s).toUpperCase();
 
-  function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2600); }
+  function toast(msg, ms = 2600) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), ms); }
 
   // ---------- Connexion ----------
   // Un compte par magasin + un pour la centrale (créés dans la console Firebase).
@@ -363,6 +363,9 @@ details summary { cursor: pointer; font-weight: 600; }
     firebase.initializeApp(window.COMMANDES_CONFIG.firebase);
     state.auth = firebase.auth();
     state.db = firebase.firestore();
+    // 22/12 : les envois faits sans réseau sont gardés sur l'appareil, même si la page est fermée, et partent au retour d'internet.
+    state.garde = true;
+    state.db.enablePersistence({ synchronizeTabs: true }).catch((e) => { console.error(e); state.garde = false; });
     state.auth.onAuthStateChanged((u) => {
       unsubs.forEach((f) => f()); unsubs = [];
       state.commandes = []; state.demandes = []; state.aEnvoyer = []; state.loaded = false; state.failed = ""; state.vueTous = false; state.vuePrep = false; state.vueJournal = false; state.journal = []; state.jFile = null; state.jMsg = "";
@@ -375,6 +378,9 @@ details summary { cursor: pointer; font-weight: 600; }
   }
 
   function listen() {
+    state.vuServeur = false; state.horsLigne = false; state.attente = new Set();
+    const sansReponse = setTimeout(() => { if (!state.vuServeur) { state.horsLigne = true; render(); } }, 8000);
+    unsubs.push(() => clearTimeout(sansReponse));
     const timer = setTimeout(() => { if (!state.loaded) { state.failed = "Les commandes ne sont pas encore joignables. Vérifiez la connexion internet."; render(); } }, 10000);
     unsubs.push(state.db.collection("vendeurs").onSnapshot((snap) => {
       const m = {}; snap.docs.forEach((d) => (m[d.id] = (d.data().noms || []))); state.vendeurs = m; render();
@@ -399,7 +405,10 @@ details summary { cursor: pointer; font-weight: 600; }
       const col = state.db.collection("commandes");
       unsubs.push(col.where("fournisseurMagasin", "==", state.route).onSnapshot((snap) => { state.aEnvoyer = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, (e) => console.error(e)));
     }
-    unsubs.push(q.onSnapshot((snap) => {
+    unsubs.push(q.onSnapshot({ includeMetadataChanges: true }, (snap) => {
+      if (!snap.metadata.fromCache) state.vuServeur = true;
+      state.horsLigne = snap.metadata.fromCache && !!state.vuServeur; // à l'ouverture, la copie locale s'affiche avant la réponse du serveur
+      state.attente = new Set(snap.docs.filter((d) => d.metadata.hasPendingWrites).map((d) => d.id));
       state.commandes = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       state.commandes.sort((a, b) => String(b.creeLe).localeCompare(String(a.creeLe)));
       state.loaded = true;
@@ -419,11 +428,22 @@ details summary { cursor: pointer; font-weight: 600; }
     const prev = h[h.length - 1].statut;
     await state.db.collection("commandes").doc(c.id).update({ statut: prev, majLe: new Date().toISOString(), historique: h, vuParMagasin: true, noteCentrale: prev === "manquant" ? (c.noteCentrale || "") : "" });
   }
-  async function guard(fn, ok) {
+  const sansReseau = () => navigator.onLine === false || !!state.horsLigne;
+  const msgAttente = () => (sansReseau() ? "Pas d'internet" : "Connexion très lente") + (state.garde ? " : gardé sur cet appareil, l'envoi se fera tout seul au retour du réseau." : " : ne fermez pas cette page, l'envoi se fera au retour du réseau.");
+  // 22/12 : sans réseau, Firestore ne répond qu'au retour d'internet. On n'attend donc pas plus de « delai » ms,
+  // sinon tous les boutons restaient bloqués sans message.
+  async function guard(fn, ok, delai = 5000) {
     if (state.busy) return; state.busy = true; render();
-    try { await fn(); if (ok) toast(ok); }
-    catch (e) { console.error(e); toast(e && e.code === "permission-denied" ? "Action non autorisée pour ce compte." : "L'enregistrement a échoué. Vérifiez la connexion et réessayez."); }
-    finally { state.busy = false; render(); }
+    let fini = false, h;
+    const travail = (async () => {
+      try { await fn(); if (ok) toast(ok); }
+      catch (e) { console.error(e); toast(e && e.code === "permission-denied" ? "Action non autorisée pour ce compte." : "L'enregistrement a échoué. Vérifiez la connexion et réessayez."); }
+      finally { fini = true; }
+    })();
+    await Promise.race([travail, new Promise((r) => (h = setTimeout(r, sansReseau() ? 400 : delai)))]);
+    clearTimeout(h);
+    if (!fini) toast(msgAttente(), 6000);
+    state.busy = false; render();
   }
 
   // ---------- Rendering ----------
@@ -457,7 +477,8 @@ details summary { cursor: pointer; font-weight: 600; }
     notifierQuestions(); notifierJournal();
     renderNav();
     const conn = $("#conn");
-    conn.textContent = state.failed ? "hors ligne" : state.loaded ? (state.readonly ? "lecture seule" : "en ligne") : "connexion…";
+    const nAtt = state.attente ? state.attente.size : 0;
+    conn.textContent = state.failed || (state.route && state.loaded && sansReseau()) ? "⚠ hors ligne" + (nAtt ? ` · ${nAtt} en attente d'envoi` : "") : state.loaded ? (state.readonly ? "lecture seule" : "en ligne") : "connexion…";
     const app = $("#app");
     const r = state.route;
     if (!r) { app.innerHTML = loginView(); return; }
@@ -468,6 +489,7 @@ details summary { cursor: pointer; font-weight: 600; }
     let selStart = null, selEnd = null; try { if (focusId) { selStart = ae.selectionStart; selEnd = ae.selectionEnd; } } catch {}
     const nomsVals = {}; document.querySelectorAll("#noms input").forEach((i) => (nomsVals[i.id] = i.value));
     const missVal = $("#miss-note") ? $("#miss-note").value : "";
+    const donF = $("form[data-don]"), donId = donF && donF.dataset.don, donVal = donF ? $("#don-qte").value : "";
     app.innerHTML = state.vueJournal && (r === "centrale" || JOURNAL_MAGS.includes(r)) ? journalView() : r === "centrale" ? centralView() : (state.vuePrep && VOIT_TOUT.includes(r)) ? prepView() : (state.vueTous && VOIT_TOUT.includes(r)) ? centralView(true) : storeView(r);
     try { document.documentElement.style.setProperty("--hdr", document.querySelector("header.top").offsetHeight + "px"); } catch {}
     if (r !== "centrale") { restoreDraft(); syncAutre(); appliquerVerrou(); }
@@ -476,6 +498,7 @@ details summary { cursor: pointer; font-weight: 600; }
     const det = $("#settings"); if (det) { det.open = state.settingsOpen; det.addEventListener("toggle", () => (state.settingsOpen = det.open)); }
     Object.entries(nomsVals).forEach(([k, v]) => { const i = document.getElementById(k); if (i) i.value = v; });
     if ($("#miss-note") && missVal) $("#miss-note").value = missVal;
+    if (donId && $("form[data-don]")?.dataset.don === donId) $("#don-qte").value = donVal;
     if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); try { if (selStart != null) el.setSelectionRange(selStart, selEnd); } catch {} } }
   }
 
@@ -668,7 +691,7 @@ details summary { cursor: pointer; font-weight: 600; }
         <small>${c.reference ? "réf. " + esc(c.reference) + " · " : ""}${c.codeBarres ? "▥ " + esc(c.codeBarres) + " · " : ""}N° ${shortId(c.id)}${c.fournisseurMagasin ? " · envoyé à " + esc(nom(c.fournisseurMagasin)) : ""}${c.majLe && c.statut !== "envoyee" ? " · " + esc(ST[c.statut]?.s || "") + " le " + fmt(c.majLe) : ""}${c.clientPrevenu ? " · client prévenu ✓" : ""}</small>
         ${enReliquat(c) ? `<div class="note" style="margin-top:4px;color:var(--s-commandee);font-weight:600">${esc(reliquatTxt(c))}</div>` : ""}
         ${c.noteCentrale ? `<div class="note central" style="margin-top:4px"><b>${c.fournisseurMagasin ? "Info" : "Centrale"} :</b> ${esc(c.noteCentrale)}</div>` : ""}</div>
-      <div class="st">${pill(c.statut, c)}</div>
+      <div class="st">${pill(c.statut, c)}${state.attente && state.attente.has(c.id) && sansReseau() ? `<div style="font-size:.75rem;margin-top:3px;color:var(--s-manquant);font-weight:600">En attente d'internet</div>` : ""}</div>
       <div class="acts">${acts.join("")}</div>
       ${state.editId === c.id ? `<div style="grid-column:1/-1">${editForm(c)}</div>` : ""}
     </div>`;
@@ -809,8 +832,8 @@ details summary { cursor: pointer; font-weight: 600; }
       </div>
       ${state.cGroup === "marque" ? MAGS.filter((m) => items.some((c) => c.magasin === m)).map((m) => {
         // Par marque : un sous-bloc par magasin (demande de Marvin 24/11), pour passer la commande fournisseur d'un coup.
-        const its = items.filter((c) => c.magasin === m), envM = its.filter((c) => c.statut === "envoyee");
-        return `<div class="sub-mag" style="border-left:5px solid var(--${m})"><div class="row spread" style="padding:8px 12px;background:var(--surface-2);border-top:1px solid var(--line)"><b>${magTag(m)} <span class="muted" style="font-weight:500">· ${its.length} ligne${its.length > 1 ? "s" : ""} · ${its.reduce((s2, c) => s2 + (Number(c.quantite) || 1), 0)} article(s)</span></b>${!ro && envM.length ? `<button class="s-commandee" data-act="bulk" data-k="${esc(k)}" data-m="${m}" ${state.busy ? "disabled" : ""}>Commandé pour ${esc(nom(m))} (${envM.length})</button>` : ""}</div>
+        const its = items.filter((c) => c.magasin === m), envM = its.filter((c) => c.statut === "envoyee"), selM = envM.filter((c) => state.selected.has(c.id)).length;
+        return `<div class="sub-mag" style="border-left:5px solid var(--${m})"><div class="row spread" style="padding:8px 12px;background:var(--surface-2);border-top:1px solid var(--line)"><b>${magTag(m)} <span class="muted" style="font-weight:500">· ${its.length} ligne${its.length > 1 ? "s" : ""} · ${its.reduce((s2, c) => s2 + (Number(c.quantite) || 1), 0)} article(s)</span></b>${!ro && envM.length ? `<button class="s-commandee" data-act="bulk" data-k="${esc(k)}" data-m="${m}" ${state.busy ? "disabled" : ""}>Commandé pour ${esc(nom(m))} (${selM || envM.length})</button>` : ""}</div>
           <div class="lines">${parClient(its).flat().map((c) => centralLine(c, ro)).join("")}</div></div>`;
       }).join("") : `<div class="lines">${parClient(items).flat().map((c) => centralLine(c, ro)).join("")}</div>`}
     </section>`;
@@ -936,7 +959,7 @@ details summary { cursor: pointer; font-weight: 600; }
       if (!x[k] || x.auto[k]) { x[k] = v; x.auto[k] = 1; const el = row.querySelector(`[data-xk="${k}"]`); if (el) { if (el.tagName === "SELECT" && ![...el.options].some((o) => o.value === v)) el.add(new Option(v, v)); el.value = v; } }
     }
   }
-  const DRAFT_FIELDS = ["client", "prenom", "professionnel", "telephone", "dateCommande", "note", "vendeur", "vendeurAutre"];
+  const DRAFT_FIELDS = ["client", "prenom", "professionnel", "telephone", "dateCommande", "note", "vendeur", "vendeurAutre", "destinataire"];
   const cbKey = (v) => norm(v).replace(/\s+/g, "");
   // Catalogue des tarifs fournisseurs (catalogue.json, importé des mails de Marvin le 24/11) : référence, code-barres, désignation, fournisseur.
   const CAT = { ref: {}, cb: {}, n: 0, all: [] };
@@ -1026,6 +1049,8 @@ details summary { cursor: pointer; font-weight: 600; }
   const byId = (id) => pool().find((c) => c.id === id);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.dataset && e.target.dataset.jq != null) { e.preventDefault(); e.target.blur(); return; }
+    // 22/12 : Entrée dans la saisie à la main ajoute l'article (avant, la commande partait sans lui).
+    if (e.key === "Enter" && e.target.tagName === "INPUT" && String(e.target.id).startsWith("ma-")) { e.preventDefault(); document.querySelector('[data-act="addmanuel"]')?.click(); return; }
     if (e.target.id === "f-art" && e.key === "Enter") {
       e.preventDefault();
       const a = trouveParCb(e.target.value);
@@ -1076,10 +1101,14 @@ details summary { cursor: pointer; font-weight: 600; }
     if (f.id === "newform") {
       const d = {}; DRAFT_FIELDS.forEach((k) => (d[k] = norm(f.elements[k].value)));
       if (d.vendeur === "__autre") d.vendeur = d.vendeurAutre;
-      delete d.vendeurAutre;
+      delete d.vendeurAutre; delete d.destinataire;
       const nouveauVendeur = d.vendeur && !vendeursDe(state.route).includes(d.vendeur);
       if (!(d.client || d.prenom || d.professionnel)) { toast("Remplissez au moins le nom, le prénom ou le professionnel."); return; }
       if (!d.vendeur || !d.telephone || !d.dateCommande) { toast("Remplissez le téléphone, la date et le vendeur."); return; }
+      if (state.manuelArt && ["produit", "reference", "codeBarres", "marque"].some((k) => norm((state.ma || {})[k]))) {
+        toast("L'article saisi à la main n'est pas encore dans la commande : appuyez sur « Ajouter », ou sur « Annuler ».", 6000);
+        document.querySelector('[data-act="addmanuel"]')?.scrollIntoView({ block: "center" }); $("#ma-des")?.focus(); return;
+      }
       const now = new Date().toISOString();
       const dest = MAGS.includes(f.elements.destinataire && f.elements.destinataire.value) && f.elements.destinataire.value !== state.route ? f.elements.destinataire.value : "";
       const extras = state.extraArts.map((x) => Object.fromEntries(XA_KEYS.map((k) => [k, norm(x[k])]))).filter((x) => x.reference || x.codeBarres || x.produit || x.marque);
@@ -1108,7 +1137,12 @@ details summary { cursor: pointer; font-weight: 600; }
         const envois = docs.map((doc) => state.db.collection("commandes").add(doc));
         viderFormulaire(); setTimeout(() => { viderFormulaire(); window.scrollTo({ top: 0, behavior: "smooth" }); $("#f-client")?.focus(); }, 0);
         // La confirmation du serveur est attendue en arrière-plan : le formulaire reste utilisable pour le client suivant.
-        Promise.all(envois).then(async () => {
+        const dit = (docs.length > 1 ? docs.length + " articles envoyés à " : "Commande envoyée à ") + (dest ? nom(dest) : "la centrale");
+        // 22/12 : « envoyée » n'est affiché qu'une fois la commande vraiment reçue par le serveur.
+        if (sansReseau()) toast(msgAttente(), 6000); else toast("Envoi en cours…", 6000);
+        const lent = setTimeout(() => toast(msgAttente(), 6000), 5000);
+        Promise.all(envois).finally(() => clearTimeout(lent)).then(async () => {
+          toast(dit);
           for (const l of lignes) { try { const k = refKey(l.reference); if (k) await state.db.collection("articles").doc(k).set({ reference: l.reference, designation: l.produit, marque: l.marque, ...(l.codeBarres ? { codeBarres: l.codeBarres } : {}), majLe: now }); } catch (e) { console.error(e); } }
           if (nouveauVendeur) { try { await enregistrerVendeurs(state.route, [...vendeursDe(state.route), d.vendeur]); } catch (e) { console.error(e); } }
         }, (e) => {
@@ -1116,7 +1150,7 @@ details summary { cursor: pointer; font-weight: 600; }
           try { localStorage.setItem("cmd-draft-" + state.route, saisie); } catch {} state.extraArts = panier; saveExtra(); render();
           toast(e && e.code === "permission-denied" ? "Action non autorisée pour ce compte." : "L'envoi de la commande a échoué : la saisie a été remise dans le formulaire. Réessayez.");
         });
-      }, (docs.length > 1 ? docs.length + " articles envoyés à " : "Commande envoyée à ") + (dest ? nom(dest) : "la centrale"));
+      });
     } else if (f.dataset.don) {
       // Livraison partielle par la centrale (demande de Marvin 26/11) : la quantité donnée devient une ligne « reçue »,
       // le reste garde son statut et reste en commande.
@@ -1130,9 +1164,11 @@ details summary { cursor: pointer; font-weight: 600; }
         historique: [...(Array.isArray(c.historique) ? c.historique : []), { statut: "recue", le: now }],
         noteCentrale: "Donné par la centrale : " + n + " sur " + q + ". Reste " + reste + " en commande." };
       guard(async () => {
-        await state.db.collection("commandes").add(donne);
-        await state.db.collection("commandes").doc(c.id).update({ quantite: reste, majLe: now, vuParMagasin: false,
+        const batch = state.db.batch();
+        batch.set(state.db.collection("commandes").doc(), donne);
+        batch.update(state.db.collection("commandes").doc(c.id), { quantite: reste, majLe: now, vuParMagasin: false,
           noteCentrale: n + " sur " + q + " déjà donné(s) par la centrale : reste " + reste + " en commande." });
+        await batch.commit();
       }, n + " donné(s) à " + nom(c.magasin) + ", " + reste + " reste(nt) en commande");
     } else if (f.dataset.missing) {
       const c = byId(f.dataset.missing); const note = norm(f.querySelector("#miss-note").value);
@@ -1204,9 +1240,9 @@ details summary { cursor: pointer; font-weight: 600; }
       case "group": state.cGroup = b.dataset.v; render(); break;
       case "export": { const sel = $("#x-four"); if (sel) state.xFour = sel.value; const v = b.dataset.v; b.disabled = true; (v === "pdf" ? exporterPdf() : exporterExcel()).then(() => toast(v === "pdf" ? "PDF téléchargé" : "Fichier Excel téléchargé")).catch((e) => { console.error(e); toast("Export impossible : vérifiez la connexion et réessayez."); }).finally(() => { b.disabled = false; }); break; }
       case "seen": if (c) guard(() => state.db.collection("commandes").doc(c.id).update({ vuParMagasin: true })); break;
-      case "seenall": guard(async () => { for (const x of state.commandes.filter((x) => x.magasin === state.route && x.vuParMagasin === false)) await state.db.collection("commandes").doc(x.id).update({ vuParMagasin: true }); }); break;
-      case "prevenuclient": { const ids = String(b.dataset.ids || "").split(",").filter(Boolean); guard(async () => { for (const x of ids) await state.db.collection("commandes").doc(x).update({ clientPrevenu: true, vuParMagasin: true }); }, "Noté : client prévenu"); break; }
-      case "prevenu": if (c) guard(() => state.db.collection("commandes").doc(c.id).update({ clientPrevenu: true, vuParMagasin: true }), "Noté : client prévenu"); break;
+      case "seenall": guard(() => Promise.all(state.commandes.filter((x) => x.magasin === state.route && x.vuParMagasin === false).map((x) => state.db.collection("commandes").doc(x.id).update({ vuParMagasin: true })))); break;
+      case "prevenuclient": { const ids = String(b.dataset.ids || "").split(",").filter(Boolean); const prevenuLe = new Date().toISOString(); guard(() => Promise.all(ids.map((x) => state.db.collection("commandes").doc(x).update({ clientPrevenu: true, prevenuLe, vuParMagasin: true }))), "Noté : client prévenu"); break; }
+      case "prevenu": if (c) guard(() => state.db.collection("commandes").doc(c.id).update({ clientPrevenu: true, prevenuLe: new Date().toISOString(), vuParMagasin: true }), "Noté : client prévenu"); break;
       case "pickart": choisirArticle(desTrouves[+b.dataset.v]); break;
       case "pickart2": ajouterArticle(artTrouves[+b.dataset.v]); break;
       case "paqte": { const x = state.extraArts[+b.dataset.v]; if (x) { x.quantite = Math.max(1, (parseInt(x.quantite, 10) || 1) + (+b.dataset.d)); saveExtra(); render(); } break; }
@@ -1233,10 +1269,12 @@ details summary { cursor: pointer; font-weight: 600; }
       case "bulk": {
         const k = b.dataset.k;
         const m = b.dataset.m || "";
-        const env = state.commandes.filter(pourCentrale).filter((x) => x.statut === "envoyee" && (!m || x.magasin === m) && (state.cGroup === "marque" ? (brandKey(x.marque) || "(SANS MARQUE)") === k : x.magasin === k));
+        // 22/12 : seulement les lignes affichées (recherche et filtre compris), comme l'annonce le bouton.
+        const env = exportList.filter((x) => x.statut === "envoyee" && (!m || x.magasin === m) && (state.cGroup === "marque" ? (brandKey(x.marque) || "(SANS MARQUE)") === k : x.magasin === k));
         const sel = env.filter((x) => state.selected.has(x.id));
         const targets = sel.length ? sel : env;
-        guard(async () => { for (const x of targets) { await changeStatus(x, "commandee"); state.selected.delete(x.id); } }, `${targets.length} commande(s) marquée(s) commandée(s)`);
+        targets.forEach((x) => state.selected.delete(x.id));
+        guard(() => Promise.all(targets.map((x) => changeStatus(x, "commandee"))), `${targets.length} commande(s) marquée(s) commandée(s)`);
         break;
       }
     }
@@ -1267,6 +1305,7 @@ details summary { cursor: pointer; font-weight: 600; }
     if (!f) { toast("Choisissez d'abord un fichier."); return; }
     const err = verifFichier(f); if (err) { toast(err); return; }
     if (state.jAna && state.jAna.etat === "lecture") { toast("Lecture du fichier en cours, patientez une seconde."); return; }
+    if (sansReseau()) { toast("Pas d'internet : le fichier n'est pas parti. Réessayez quand la connexion est revenue.", 6000); return; }
     let envoyeOk = null;
     await guard(async () => {
       const bytes = new Uint8Array(await f.arrayBuffer());
@@ -1282,10 +1321,13 @@ details summary { cursor: pointer; font-weight: 600; }
           marque, codeFournisseur: FOURN_CODE[marque] || "", quantite: a.quantite, dateCommande: today(), creeLe: now, majLe: now, historique: [{ statut: "recue", le: now }], vuParMagasin: true, clientPrevenu: false, noteCentrale: "" });
       }
       batch.set(ref, { magasin: r, nomFichier: f.name.slice(0, 200), typeFichier: f.type || "", taille: bytes.length, morceaux: n, message: norm(state.jMsg).slice(0, 1000), envoyeLe: now, vuCentrale: false, traite: false, prepare: false, lignes: arts.length, numero: (ana && ana.numero) || "" });
-      await batch.commit();
-      envoyeOk = arts.length;
-      state.jFile = null; state.jMsg = ""; state.jAna = null;
-    }, null);
+      const envoi = batch.commit();
+      // Si le réseau coupe pendant l'envoi, le fichier est gardé et partira : on vide le formulaire pour ne pas l'envoyer deux fois.
+      const vider = () => { if (state.jFile === f) { state.jFile = null; state.jMsg = ""; state.jAna = null; } };
+      const lent = setTimeout(vider, 44000);
+      try { await envoi; } finally { clearTimeout(lent); }
+      envoyeOk = arts.length; vider();
+    }, null, 45000);
     if (envoyeOk != null) toast(envoyeOk ? `Envoyé : ${envoyeOk} article${envoyeOk > 1 ? "s" : ""} ajouté${envoyeOk > 1 ? "s" : ""} à la préparation de ${nom("m1")}` : "Fichier envoyé à la centrale et à Colomiers");
   }
   async function ouvrirFichier(j, btn) {
@@ -1483,7 +1525,11 @@ details summary { cursor: pointer; font-weight: 600; }
   const enReliquat = (c) => envoyeN(c) > 0 && resteQ(c) > 0 && !c.colisLe;
   const reliquatTxt = (c) => enReliquat(c) ? `Reliquat : ${resteQ(c)} à envoyer (${envoyeN(c)} déjà envoyé${envoyeN(c) > 1 ? "s" : ""} sur ${qte(c)})` : "";
   const PREP_MAGS = ["m2", "m3", "m4", "m1"];
-  const aPreparer = (m) => state.commandes.filter((c) => (!m || c.magasin === m) && pourCentrale(c) && !c.colisLe && !c.clientPrevenu && (c.statut === "recue" || c.statut === "commandee"));
+  // 22/12 : « Client prévenu » ne retire plus l'article de la préparation, il reste jusqu'au départ du colis.
+  // Les commandes prévenues avant cette correction (sans prevenuLe) restent rangées, sauf un reliquat encore dû.
+  // Pour Colomiers lui-même (pas de colis à envoyer), prévenir le client suffit toujours à sortir l'article de la liste.
+  const sortieParPrevenu = (c) => c.clientPrevenu && (VOIT_TOUT.includes(c.magasin) || (!c.prevenuLe && !enReliquat(c)));
+  const aPreparer = (m) => state.commandes.filter((c) => (!m || c.magasin === m) && pourCentrale(c) && !c.colisLe && !sortieParPrevenu(c) && (c.statut === "recue" || c.statut === "commandee"));
   const dansColis = (c) => prepN(c) >= resteQ(c);
   const arrive = (c) => (c.statut === "recue" && !enReliquat(c)) || prepN(c) > 0;
   const triPrep = (a, b) => brandKey(a.marque).localeCompare(brandKey(b.marque), "fr") || String(a.produit).localeCompare(String(b.produit), "fr") || String(a.dateCommande || a.creeLe).localeCompare(String(b.dateCommande || b.creeLe));
@@ -1709,7 +1755,7 @@ details summary { cursor: pointer; font-weight: 600; }
   window.addEventListener("popstate", () => { if (document.getElementById("scanner")) fermerScanner(); });
 
   // Mise à jour automatique : si une nouvelle version est en ligne, la page se recharge (contourne le cache de l'iPad).
-  const VERSION = "20261222142309";
+  const VERSION = "20261222145902";
   async function verifierVersion() {
     try {
       const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
@@ -1720,6 +1766,9 @@ details summary { cursor: pointer; font-weight: 600; }
   verifierVersion();
   setInterval(verifierVersion, 5 * 60000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) verifierVersion(); });
+
+  // L'indication « hors ligne » suit le réseau de l'appareil.
+  window.addEventListener("online", () => render()); window.addEventListener("offline", () => render());
 
   boot();
 })();
