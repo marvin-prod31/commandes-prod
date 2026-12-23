@@ -181,7 +181,9 @@ form.new .c2 { grid-column: span 2; } form.new .c3 { grid-column: span 3; } form
 .group > .gh h3 { flex: 1 1 auto; min-width: 0; }
 .group .count { font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 500; font-family: var(--f-body); font-size: .85rem; margin-left: 6px; }
 .lines { display: grid; }
-.line { display: grid; grid-template-columns: 28px minmax(0, 1.1fr) minmax(0, 2fr) 60px minmax(0, 1.1fr) auto; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
+.line { display: grid; grid-template-columns: 28px minmax(0, 1.1fr) minmax(0, 2fr) 60px 225px; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
+/* 23/12 : les boutons passaient sur le statut : ils vont sur leur propre ligne, sous l'article. */
+@media (min-width: 821px) { .line { row-gap: 8px; } .line .c-st { text-align: right; } .line .c-st ~ .acts { grid-column: 2 / -1; } }
 .line .qte { font-variant-numeric: tabular-nums; font-weight: 600; }
 .line .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .line input[type=checkbox] { width: 18px; height: 18px; }
@@ -189,6 +191,7 @@ form.new .c2 { grid-column: span 2; } form.new .c3 { grid-column: span 3; } form
   .line { grid-template-columns: 24px minmax(0, 1fr) auto; }
   .line .c-prod { grid-column: 2 / 4; }
   .line .c-qte, .line .c-st { grid-column: 2 / 3; }
+  .line .c-st { white-space: normal; }
   .line .acts { grid-column: 1 / 4; justify-content: flex-start; }
 }
 .inline-form { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
@@ -297,7 +300,7 @@ details summary { cursor: pointer; font-weight: 600; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=20261223130755"></script>
+<script src="config.js?v=20261223131139"></script>
 <script>
 (() => {
   const MAGS = ["m1", "m2", "m3", "m4"];
@@ -1811,7 +1814,7 @@ details summary { cursor: pointer; font-weight: 600; }
   window.addEventListener("popstate", () => { if (document.getElementById("scanner")) fermerScanner(); });
 
   // Mise à jour automatique : si une nouvelle version est en ligne, la page se recharge (contourne le cache de l'iPad).
-  const VERSION = "20261223130755";
+  const VERSION = "20261223131139";
   async function verifierVersion() {
     try {
       const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
