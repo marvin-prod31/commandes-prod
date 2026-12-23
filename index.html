@@ -297,7 +297,7 @@ details summary { cursor: pointer; font-weight: 600; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=20261223130709"></script>
+<script src="config.js?v=20261223130755"></script>
 <script>
 (() => {
   const MAGS = ["m1", "m2", "m3", "m4"];
@@ -873,7 +873,6 @@ details summary { cursor: pointer; font-weight: 600; }
   function centralLine(c, ro) {
     const acts = [];
     if (!ro) {
-      if (modifAVoir(c) && state.route === "centrale") acts.push(`<button class="s-manquant" data-act="modifvu" data-id="${c.id}">Modification vue</button>`);
       if (c.statut === "envoyee") acts.push(`<button class="s-commandee" data-act="st" data-v="commandee" data-id="${c.id}">Commandée</button>`);
       if (c.statut === "commandee") acts.push(`<button class="s-recue" data-act="st" data-v="recue" data-id="${c.id}">Reçue</button><button class="s-manquant" data-act="askmissing" data-id="${c.id}">Manquant</button>`);
       if (c.statut === "manquant") acts.push(`<button class="s-commandee" data-act="recommander" data-id="${c.id}">À commander</button><button class="s-recue" data-act="st" data-v="recue" data-id="${c.id}">Finalement reçue</button>`);
@@ -885,7 +884,7 @@ details summary { cursor: pointer; font-weight: 600; }
     return `<div class="line" style="border-left:4px solid var(--${c.magasin})">
       <div>${!ro && c.statut === "envoyee" ? `<input type="checkbox" aria-label="Sélectionner" data-act="sel" data-id="${c.id}" ${state.selected.has(c.id) ? "checked" : ""}>` : ""}</div>
       <div style="min-width:0">${otherSide}<div class="muted" style="font-size:.82rem">${esc(clientNom(c))}${c.telephone ? " · " + esc(c.telephone) : ""}${c.vendeur ? " · vendeur " + esc(c.vendeur) : ""} · ${c.dateCommande ? fmtDay(c.dateCommande) : fmt(c.creeLe)}</div></div>
-      <div class="c-prod" style="min-width:0"><span class="prod">${esc(c.produit)}</span> ${c.reference ? `<span class="ref">${esc(c.reference)}</span>` : ""} ${c.codeBarres ? `<span class="ref" title="Code-barres">▥ ${esc(c.codeBarres)}</span>` : ""}${c.note ? `<div class="muted" style="font-size:.82rem">${esc(c.note)}</div>` : ""}${c.noteCentrale ? `<div style="font-size:.82rem;color:var(--s-manquant)">${esc(c.noteCentrale)}</div>` : ""}${modifAVoir(c) ? `<div style="font-size:.82rem;color:var(--s-manquant);font-weight:700">⚠ Modifié par ${esc(nom(c.modif.par))} le ${esc(fmt(c.modif.le))} · ${esc(modifTxt(c))}</div>` : ""}${enReliquat(c) ? `<div style="font-size:.82rem;color:var(--s-commandee);font-weight:600">${esc(reliquatTxt(c))}</div>` : ""}</div>
+      <div class="c-prod" style="min-width:0"><span class="prod">${esc(c.produit)}</span> ${c.reference ? `<span class="ref">${esc(c.reference)}</span>` : ""} ${c.codeBarres ? `<span class="ref" title="Code-barres">▥ ${esc(c.codeBarres)}</span>` : ""}${c.note ? `<div class="muted" style="font-size:.82rem">${esc(c.note)}</div>` : ""}${c.noteCentrale ? `<div style="font-size:.82rem;color:var(--s-manquant)">${esc(c.noteCentrale)}</div>` : ""}${modifAVoir(c) ? `<div style="font-size:.82rem;color:var(--s-manquant);font-weight:700">⚠ Modifié par ${esc(nom(c.modif.par))} le ${esc(fmt(c.modif.le))} · ${esc(modifTxt(c))}</div>${!ro && state.route === "centrale" ? `<button class="s-manquant" style="margin-top:4px" data-act="modifvu" data-id="${c.id}">Modification vue</button>` : ""}` : ""}${enReliquat(c) ? `<div style="font-size:.82rem;color:var(--s-commandee);font-weight:600">${esc(reliquatTxt(c))}</div>` : ""}</div>
       <div class="c-qte qte">× ${esc(c.quantite || 1)}</div>
       <div class="c-st">${pill(c.statut, c)}${enRetard(c) ? `<div style="font-size:.75rem;margin-top:3px;color:var(--s-manquant);font-weight:600">En retard : ${ageJours(c)} jours</div>` : ""}${c.statut !== "envoyee" && c.vuParMagasin === false ? `<div class="muted" style="font-size:.75rem;margin-top:3px">pas encore vu par le magasin</div>` : ""}</div>
       <div class="acts">${acts.join("")}</div>
@@ -1812,7 +1811,7 @@ details summary { cursor: pointer; font-weight: 600; }
   window.addEventListener("popstate", () => { if (document.getElementById("scanner")) fermerScanner(); });
 
   // Mise à jour automatique : si une nouvelle version est en ligne, la page se recharge (contourne le cache de l'iPad).
-  const VERSION = "20261223130709";
+  const VERSION = "20261223130755";
   async function verifierVersion() {
     try {
       const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
