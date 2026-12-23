@@ -300,7 +300,7 @@ details summary { cursor: pointer; font-weight: 600; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=20261223131139"></script>
+<script src="config.js?v=20261223141323"></script>
 <script>
 (() => {
   const MAGS = ["m1", "m2", "m3", "m4"];
@@ -334,6 +334,19 @@ details summary { cursor: pointer; font-weight: 600; }
   const RETARD_MAG_JOURS = 2;
   const joursAttente = (c) => { const j = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }; return Math.round((j(Date.now()) - j(c.creeLe)) / 86400000); };
   const sansReponseMag = (c) => c.statut === "envoyee" && !!c.fournisseurMagasin && joursAttente(c) >= RETARD_MAG_JOURS;
+  // 23/12 : recherche dans les commandes sans tenir compte des accents ni de l'ordre des mots, et par téléphone (avec ou sans espaces, 06… ou +33 6…).
+  const telChiffres = (t) => String(t || "").trim().replace(/^(\+|00)33\s*(\(0\))?/, "0").replace(/\D/g, "");
+  function correspond(c, recherche) {
+    const q = sansAccent(recherche); if (!q) return true;
+    const texte = sansAccent([clientNom(c), c.telephone, telChiffres(c.telephone), c.produit, c.reference, c.codeBarres, c.marque, c.vendeur, nom(c.magasin)].join(" "));
+    if (q.split(" ").every((w) => texte.includes(w))) return true;
+    return /^[\d\s.+()\-\/]+$/.test(q) && telChiffres(q).length >= 4 && telChiffres(c.telephone).includes(telChiffres(q));
+  }
+  // 23/12 : contrôle des saisies (nouvelle commande et modification). Renvoie le message à afficher, ou "".
+  const QTE_MAX = 999;
+  const erreurTel = (t) => { const n = telChiffres(t), etranger = /^\s*(\+|00)(?!33)/.test(t); return !/[a-z]/i.test(t) && (etranger ? n.length >= 8 && n.length <= 15 : /^0[1-9]\d{8}$/.test(n)) ? "" : "Vérifiez le téléphone : il faut 10 chiffres, par exemple 06 12 34 56 78."; };
+  const erreurDate = (d) => { const j = ageJours({ dateCommande: d }); return j <= 366 && j >= -31 ? "" : "Vérifiez la date de commande : " + fmtDay(d) + "."; };
+  const erreurQte = (q) => (parseInt(q, 10) > QTE_MAX ? "Vérifiez la quantité : " + q + " (maximum " + QTE_MAX + ")." : "");
   const refKey = (r) => norm(r).toUpperCase().replace(/[^A-Z0-9_\-.~:@+]/g, "_").slice(0, 150);
   // Même client = même nom (sans accents ni majuscules) + même téléphone (chiffres seulement). Demande de Marvin 26/11.
   const clientKey = (c) => clientNom(c).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ") + "|" + String(c.telephone || "").replace(/\D/g, "").slice(-9);
@@ -543,7 +556,7 @@ details summary { cursor: pointer; font-weight: 600; }
     return `<form class="panel login" id="login" style="display:grid;gap:14px;max-width:420px;margin:24px auto;width:100%">
       <h1>Connexion</h1>
       <div style="display:grid;gap:4px"><label class="label" for="l-qui">Je suis</label>
-        <select id="l-qui" required><option value="">Choisir…</option>${opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select></div>
+        <select id="l-qui" required><option value="">Choisir…</option>${opts.map(([v, l]) => `<option value="${v}" ${state.loginQui === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
       <div style="display:grid;gap:4px"><label class="label" for="l-mdp">Mot de passe</label><input id="l-mdp" type="password" autocomplete="current-password" required></div>
       ${state.loginError ? `<p style="margin:0;color:var(--s-manquant)">${esc(state.loginError)}</p>` : ""}
       <button class="primary" type="submit" ${state.busy ? "disabled" : ""}>Se connecter</button>
@@ -552,6 +565,8 @@ details summary { cursor: pointer; font-weight: 600; }
   }
 
   const EDIT_FIELDS = [["client", "Nom du client", "text", false], ["prenom", "Prénom du client", "text", false], ["professionnel", "Professionnel", "text", false], ["telephone", "Téléphone", "tel", true], ["dateCommande", "Date de commande", "date", true], ["reference", "Référence fournisseur", "text", false], ["codeBarres", "Code-barres", "text", false], ["produit", "Désignation", "text", true], ["quantite", "Quantité", "number", true], ["vendeur", "Vendeur", "text", true], ["note", "Remarque", "text", false]];
+  // Un reliquat de commande journalière n'a ni client, ni téléphone, ni vendeur : ces champs restent facultatifs (23/12).
+  const champRequis = (c, k, req) => req && !(c.reliquatDe && ["telephone", "vendeur"].includes(k));
   function editForm(c) {
     const d = state.editDraft;
     const v = (k) => (d[k] != null ? d[k] : c[k] != null ? c[k] : "");
@@ -560,7 +575,7 @@ details summary { cursor: pointer; font-weight: 600; }
     const deja = state.route !== "centrale" && pourCentrale(c) && ["commandee", "recue"].includes(c.statut);
     return `<form id="editform" data-id="${c.id}" class="new" style="background:var(--surface-2);padding:12px;border-radius:8px" autocomplete="off">
       ${deja ? `<div class="c6" style="color:var(--s-commandee);font-weight:600">La centrale a déjà commandé cet article. Si vous changez l'article ou la quantité, elle sera prévenue.</div>` : ""}
-      ${EDIT_FIELDS.map(([k, l, t, req]) => `<div class="f ${k === "produit" || k === "note" ? "c3" : "c2"}"><label class="label" for="e-${k}">${l}${req ? " *" : ""}</label><input id="e-${k}" name="${k}" type="${t}" ${t === "number" ? 'min="1"' : ""} ${req ? "required" : ""} value="${esc(v(k))}"></div>`).join("")}
+      ${EDIT_FIELDS.map(([k, l, t, r0]) => [k, l, t, champRequis(c, k, r0)]).map(([k, l, t, req]) => `<div class="f ${k === "produit" || k === "note" ? "c3" : "c2"}"><label class="label" for="e-${k}">${l}${req ? " *" : ""}</label><input id="e-${k}" name="${k}" type="${t}" ${t === "number" ? 'min="1"' : ""} ${req ? "required" : ""} value="${esc(v(k))}"></div>`).join("")}
       <div class="f c2"><label class="label" for="e-marque">Fournisseur *</label><select id="e-marque" name="marque" required>${opts}${FOURNISSEURS.map((f) => `<option value="${esc(f.nom)}" ${f.nom === marque ? "selected" : ""}>${esc(f.nom)}${f.code ? ` (${esc(f.code)})` : ""}</option>`).join("")}</select></div>
       <div class="c6 row"><button class="primary" type="submit" ${state.busy ? "disabled" : ""}>Enregistrer les modifications</button><button type="button" class="ghost" data-act="noedit">Annuler</button></div>
     </form>`;
@@ -606,8 +621,7 @@ details summary { cursor: pointer; font-weight: 600; }
       toutes: { l: "Toutes", f: () => true },
     };
     const f = filters[state.magFilter] || filters.actives;
-    const mq = sansAccent(state.mSearch);
-    const list = mine.filter(f.f).filter((c) => !mq || mq.split(" ").every((w) => sansAccent([clientNom(c), c.telephone, c.produit, c.reference, c.codeBarres, c.marque, c.vendeur].join(" ")).includes(w)));
+    const list = mine.filter(f.f).filter((c) => correspond(c, state.mSearch));
 
     let alerts = "";
     if (missing.length) alerts += `<div class="alert bad"><div class="txt"><b>${missing.length} produit${missing.length > 1 ? "s" : ""} manquant${missing.length > 1 ? "s" : ""} à la réception.</b> Prévenez ${missing.length > 1 ? "les clients" : "le client"} : ${missing.map((c) => esc(clientNom(c)) + " (" + esc(c.produit) + ")").join(", ")}.</div><button class="s-manquant" data-act="filter" data-v="manquant">Voir</button></div>`;
@@ -662,7 +676,7 @@ details summary { cursor: pointer; font-weight: 600; }
       </section>`}
       <section style="display:grid;gap:12px">
         <div class="row spread"><h2>Mes commandes</h2>
-          <div style="flex:1 1 220px;max-width:320px"><input id="m-search" type="search" placeholder="Chercher désignation, client, réf…" value="${esc(state.mSearch)}" aria-label="Chercher dans mes commandes"></div>
+          <div style="flex:1 1 220px;max-width:320px"><input id="m-search" type="search" placeholder="Client, téléphone, article, réf…" value="${esc(state.mSearch)}" aria-label="Chercher dans mes commandes"></div>
           <div class="tabs" role="tablist">${Object.entries(filters).map(([k, v]) => `<button role="tab" aria-selected="${state.magFilter === k}" class="${state.magFilter === k ? "on" : ""}" data-act="filter" data-v="${k}">${v.l}<span class="n">${mine.filter(v.f).length}</span></button>`).join("")}</div>
         </div>
         ${list.length ? `<div class="cards">${parClient(list).map((g) => clientGroupe(g, ro)).join("")}</div>` : `<div class="empty"><h3>${state.mSearch ? "Aucune commande ne correspond à « " + esc(state.mSearch) + " »" : mine.length ? "Aucune commande dans cette liste" : "Aucune commande pour l'instant"}</h3><p>${mine.length ? "Changez de filtre pour voir les autres." : "Saisissez la première commande client avec le formulaire ci-dessus."}</p></div>`}
@@ -757,12 +771,12 @@ details summary { cursor: pointer; font-weight: 600; }
     const all = state.commandes.filter((c) => pourCentrale(c) && !c.journaliere);
     const ro = state.readonly;
     const counts = Object.fromEntries(Object.keys(ST).map((k) => [k, all.filter((c) => (k === "manquant" ? estManquant(c) : c.statut === k)).length]));
-    const q = state.cSearch.toLowerCase();
+    const q = norm(state.cSearch);
     const late = all.filter(enRetard);
     const modifs = all.filter(modifAVoir), muets = state.commandes.filter((c) => !c.journaliere && sansReponseMag(c));
     if (state.cFilter === "modif" && !modifs.length) state.cFilter = "envoyee";
     let list = all.filter((c) => (state.cFilter === "toutes" || (state.cFilter === "modif" ? modifAVoir(c) : state.cFilter === "retard" ? enRetard(c) : state.cFilter === "manquant" ? estManquant(c) : c.statut === state.cFilter)));
-    if (q) list = list.filter((c) => [clientNom(c), c.produit, c.reference, c.codeBarres, c.marque, nom(c.magasin)].some((v) => String(v || "").toLowerCase().includes(q)));
+    if (q) list = list.filter((c) => correspond(c, state.cSearch));
     exportList = list; exportLabel = (state.cFilter === "toutes" ? "Tous statuts" : state.cFilter === "modif" ? "Modifiées après commande" : state.cFilter === "retard" ? "En retard" : ({ envoyee: "À commander", commandee: "Commandées", recue: "Reçues", manquant: "Manquantes" })[state.cFilter] || "") + (q ? " · recherche « " + state.cSearch + " »" : "");
     const xBrands = [...new Set(list.map((c) => brandKey(c.marque) || "(SANS MARQUE)"))].sort((a, b) => a.localeCompare(b, "fr"));
     if (state.xFour && !xBrands.includes(state.xFour)) state.xFour = "";
@@ -787,7 +801,7 @@ details summary { cursor: pointer; font-weight: 600; }
           <div class="tabs"><button class="${state.cFilter === "toutes" ? "on" : ""}" data-act="cfilter" data-v="toutes">Tous statuts<span class="n">${all.length}</span></button></div>
         </div>
         <div class="row" style="gap:6px"><select id="x-four" aria-label="Fournisseur à exporter" style="max-width:240px"><option value="">Tous les fournisseurs (${list.length})</option>${xBrands.map((k) => `<option value="${esc(k)}" ${state.xFour === k ? "selected" : ""}>${esc(k)} (${list.filter((c) => (brandKey(c.marque) || "(SANS MARQUE)") === k).length})</option>`).join("")}</select><button data-act="export" data-v="xlsx" ${list.length ? "" : "disabled"} title="Exporter la liste affichée en Excel">⬇ Excel</button><button data-act="export" data-v="pdf" ${list.length ? "" : "disabled"} title="Exporter la liste affichée en PDF">⬇ PDF</button></div>
-        <div style="flex:1 1 220px;max-width:320px"><input id="c-search" type="search" placeholder="Chercher client, désignation, réf…" value="${esc(state.cSearch)}" aria-label="Chercher"></div>
+        <div style="flex:1 1 220px;max-width:320px"><input id="c-search" type="search" placeholder="Client, téléphone, article, réf…" value="${esc(state.cSearch)}" aria-label="Chercher"></div>
       </div>
       ${keys.length ? keys.map((k) => groupBlock(k, groups.get(k), ro)).join("") : `<div class="empty"><h3>${all.length ? "Rien dans cette vue" : "Aucune commande reçue pour l'instant"}</h3><p>${all.length ? "Changez de statut ou de recherche." : "Les commandes saisies par les magasins apparaîtront ici, classées par marque."}</p></div>`}
       ${ro || lecture ? "" : settingsBlock()}`;
@@ -968,6 +982,15 @@ details summary { cursor: pointer; font-weight: 600; }
       : `<div class="muted" style="padding:8px 10px">Aucun article trouvé. <button type="button" class="ghost" data-act="manuelart" style="padding:2px 8px">Saisir à la main</button></div>`;
   }
   // Panier enregistré sous une nouvelle clé (26/11) : l'ancienne « cmd-extra- » pouvait contenir une ligne vide de l'ancien formulaire.
+  // Clé d'un article mémorisé : sa référence. Sans référence (saisie à la main), son code-barres, sinon fournisseur + désignation (23/12).
+  // Les articles du catalogue sans référence n'ont pas besoin d'être mémorisés : ils y sont déjà.
+  function cleArticle(l) {
+    if (refKey(l.reference)) return refKey(l.reference);
+    const cb = cbKey(l.codeBarres);
+    if (cb) return CAT.cb[cb] ? "" : refKey("CB_" + cb);
+    if (CAT.all.some((a) => a.designation === l.produit && a.marque === l.marque)) return "";
+    return refKey("SANSREF_" + sansAccent(l.marque + " " + l.produit));
+  }
   const articleValide = (x) => x && norm(x.produit) && norm(x.marque);
   function saveExtra() { state.extraArts = state.extraArts.filter(articleValide); try { localStorage.setItem("cmd-panier-" + state.route, JSON.stringify(state.extraArts)); } catch {} }
   function loadExtra() { try { localStorage.removeItem("cmd-extra-" + state.route); } catch {} try { const v = JSON.parse(localStorage.getItem("cmd-panier-" + state.route) || "[]"); state.extraArts = Array.isArray(v) ? v.filter(articleValide) : []; } catch { state.extraArts = []; } }
@@ -1139,6 +1162,10 @@ details summary { cursor: pointer; font-weight: 600; }
       const nouveauVendeur = d.vendeur && !vendeursDe(state.route).includes(d.vendeur);
       if (!(d.client || d.prenom || d.professionnel)) { toast("Remplissez au moins le nom, le prénom ou le professionnel."); return; }
       if (!d.vendeur || !d.telephone || !d.dateCommande) { toast("Remplissez le téléphone, la date et le vendeur."); return; }
+      const errTel = erreurTel(d.telephone), errDate = erreurDate(d.dateCommande);
+      if (errTel || errDate) { toast(errTel || errDate, 5000); $(errTel ? "#f-tel" : "#f-date")?.focus(); return; }
+      const qi = state.extraArts.findIndex((x) => erreurQte(x.quantite));
+      if (qi >= 0) { toast(erreurQte(state.extraArts[qi].quantite), 5000); document.querySelector(`[data-pq="${qi}"]`)?.focus(); return; }
       if (state.manuelArt && ["produit", "reference", "codeBarres", "marque"].some((k) => norm((state.ma || {})[k]))) {
         toast("L'article saisi à la main n'est pas encore dans la commande : appuyez sur « Ajouter », ou sur « Annuler ».", 6000);
         document.querySelector('[data-act="addmanuel"]')?.scrollIntoView({ block: "center" }); $("#ma-des")?.focus(); return;
@@ -1177,7 +1204,7 @@ details summary { cursor: pointer; font-weight: 600; }
         const lent = setTimeout(() => toast(msgAttente(), 6000), 5000);
         Promise.all(envois).finally(() => clearTimeout(lent)).then(async () => {
           toast(dit);
-          for (const l of lignes) { try { const k = refKey(l.reference); if (k) await state.db.collection("articles").doc(k).set({ reference: l.reference, designation: l.produit, marque: l.marque, ...(l.codeBarres ? { codeBarres: l.codeBarres } : {}), majLe: now }); } catch (e) { console.error(e); } }
+          for (const l of lignes) { try { const k = cleArticle(l); if (k) await state.db.collection("articles").doc(k).set({ reference: l.reference, designation: l.produit, marque: l.marque, ...(l.codeBarres ? { codeBarres: l.codeBarres } : {}), majLe: now }); } catch (e) { console.error(e); } }
           if (nouveauVendeur) { try { await enregistrerVendeurs(state.route, [...vendeursDe(state.route), d.vendeur]); } catch (e) { console.error(e); } }
         }, (e) => {
           console.error(e);
@@ -1215,9 +1242,14 @@ details summary { cursor: pointer; font-weight: 600; }
     } else if (f.id === "login") {
       const qui = f.querySelector("#l-qui").value, mdp = f.querySelector("#l-mdp").value;
       if (!qui || !COMPTES[qui]) { state.loginError = "Choisissez votre magasin."; render(); return; }
-      state.busy = true; state.loginError = ""; render();
+      state.busy = true; state.loginError = ""; state.loginQui = qui; render();
       state.auth.signInWithEmailAndPassword(COMPTES[qui], mdp)
-        .catch(() => { state.loginError = "Mot de passe incorrect."; })
+        .catch((e) => {
+          const code = (e && e.code) || "";
+          state.loginError = code === "auth/network-request-failed" || navigator.onLine === false ? "Pas d'internet : vérifiez la connexion et réessayez."
+            : code === "auth/too-many-requests" ? "Trop d'essais : attendez quelques minutes et réessayez."
+            : /wrong-password|invalid-credential|invalid-login|user-not-found/.test(code) ? "Mot de passe incorrect." : "Connexion impossible pour le moment. Réessayez dans quelques minutes.";
+        })
         .finally(() => { state.busy = false; render(); });
     } else if (f.id === "editform") {
       const c = byId(f.dataset.id); if (!c) return;
@@ -1225,8 +1257,11 @@ details summary { cursor: pointer; font-weight: 600; }
       EDIT_FIELDS.forEach(([k]) => (upd[k] = norm(f.elements[k].value)));
       upd.marque = f.elements.marque.value;
       upd.quantite = Math.max(1, parseInt(upd.quantite, 10) || 1);
-      if (EDIT_FIELDS.some(([k, , , req]) => req && !upd[k]) || !upd.marque) { toast("Remplissez tous les champs marqués *."); return; }
+      if (EDIT_FIELDS.some(([k, , , req]) => champRequis(c, k, req) && !upd[k]) || !upd.marque) { toast("Remplissez tous les champs marqués *."); return; }
       if (!(upd.client || upd.prenom || upd.professionnel)) { toast("Remplissez au moins le nom, le prénom ou le professionnel."); return; }
+      // Seules les valeurs changées sont contrôlées, pour pouvoir encore modifier une ancienne commande.
+      const err = (upd.telephone && upd.telephone !== norm(c.telephone) && erreurTel(upd.telephone)) || (upd.dateCommande !== norm(c.dateCommande) && erreurDate(upd.dateCommande)) || (upd.quantite !== Number(c.quantite) && erreurQte(upd.quantite));
+      if (err) { toast(err, 5000); return; }
       upd.codeFournisseur = FOURN_CODE[upd.marque] || "";
       upd.majLe = new Date().toISOString();
       state.editId = null; state.editDraft = {};
@@ -1284,7 +1319,7 @@ details summary { cursor: pointer; font-weight: 600; }
       case "paqte": { const x = state.extraArts[+b.dataset.v]; if (x) { x.quantite = Math.max(1, (parseInt(x.quantite, 10) || 1) + (+b.dataset.d)); saveExtra(); render(); } break; }
       case "manuelart": state.manuelArt = true; state.ma = { ...(state.ma || {}), quantite: (state.ma && state.ma.quantite) || 1, ...(/^\d{8,}$/.test(cbKey(state.artQ)) ? { codeBarres: cbKey(state.artQ) } : state.artQ ? { produit: state.artQ } : {}) }; state.artQ = ""; render(); setTimeout(() => $("#ma-des")?.focus(), 0); break;
       case "nomanuelart": state.manuelArt = false; state.ma = {}; render(); break;
-      case "addmanuel": { const v = state.ma || {}; if (!norm(v.produit) || !norm(v.marque)) { toast("Indiquez au moins la désignation et le fournisseur."); break; } state.manuelArt = false; state.ma = {}; ajouterArticle({ reference: norm(v.reference), codeBarres: cbKey(v.codeBarres), marque: v.marque, designation: norm(v.produit) }, Math.max(1, parseInt(v.quantite, 10) || 1)); break; }
+      case "addmanuel": { const v = state.ma || {}; if (!norm(v.produit) || !norm(v.marque)) { toast("Indiquez au moins la désignation et le fournisseur."); break; } if (erreurQte(v.quantite)) { toast(erreurQte(v.quantite), 5000); $("#ma-qte")?.focus(); break; } state.manuelArt = false; state.ma = {}; ajouterArticle({ reference: norm(v.reference), codeBarres: cbKey(v.codeBarres), marque: v.marque, designation: norm(v.produit) }, Math.max(1, parseInt(v.quantite, 10) || 1)); break; }
       case "manuel": state.manuel = true; { const ch = $("#cb-hint"); if (ch) ch.textContent = ""; } appliquerVerrou(); $("#f-ref")?.focus(); break;
       case "xmanuel": saveDraft(); if (state.extraArts[+b.dataset.v]) state.extraArts[+b.dataset.v].manuel = true; saveExtra(); render(); break;
       case "addart": saveDraft(); state.extraArts.push({ quantite: 1 }); saveExtra(); render(); setTimeout(() => { const r = document.querySelectorAll(".xa-row"); r[r.length - 1]?.querySelector("input")?.focus(); }, 0); break;
@@ -1814,7 +1849,7 @@ details summary { cursor: pointer; font-weight: 600; }
   window.addEventListener("popstate", () => { if (document.getElementById("scanner")) fermerScanner(); });
 
   // Mise à jour automatique : si une nouvelle version est en ligne, la page se recharge (contourne le cache de l'iPad).
-  const VERSION = "20261223131139";
+  const VERSION = "20261223141323";
   async function verifierVersion() {
     try {
       const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
