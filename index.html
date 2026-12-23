@@ -297,7 +297,7 @@ details summary { cursor: pointer; font-weight: 600; }
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="config.js?v=20261222145902"></script>
+<script src="config.js?v=20261223130709"></script>
 <script>
 (() => {
   const MAGS = ["m1", "m2", "m3", "m4"];
@@ -327,6 +327,10 @@ details summary { cursor: pointer; font-weight: 600; }
   const STAT_KEYS = ["envoyee", "commandee", "recue", "manquant"];
   const ageJours = (c) => { const d = c.dateCommande ? new Date(c.dateCommande + "T00:00:00") : new Date(c.creeLe); const t = new Date(); t.setHours(0, 0, 0, 0); d.setHours(0, 0, 0, 0); return Math.round((t - d) / 86400000); };
   const enRetard = (c) => c.statut === "envoyee" && !c.fournisseurMagasin && ageJours(c) >= RETARD_JOURS;
+  // 23/12 : commande envoyée à un autre magasin et restée sans réponse : alerte chez le demandeur, le destinataire et la centrale.
+  const RETARD_MAG_JOURS = 2;
+  const joursAttente = (c) => { const j = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }; return Math.round((j(Date.now()) - j(c.creeLe)) / 86400000); };
+  const sansReponseMag = (c) => c.statut === "envoyee" && !!c.fournisseurMagasin && joursAttente(c) >= RETARD_MAG_JOURS;
   const refKey = (r) => norm(r).toUpperCase().replace(/[^A-Z0-9_\-.~:@+]/g, "_").slice(0, 150);
   // Même client = même nom (sans accents ni majuscules) + même téléphone (chiffres seulement). Demande de Marvin 26/11.
   const clientKey = (c) => clientNom(c).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ") + "|" + String(c.telephone || "").replace(/\D/g, "").slice(-9);
@@ -344,6 +348,19 @@ details summary { cursor: pointer; font-weight: 600; }
   // Code couleur par magasin sur l'écran centrale (demande de Marvin 24/11) : Colomiers bleu, Muret vert, Pamiers orange, Dax violet.
   const magDot = (m) => MAGS.includes(m) ? `<span class="mdot" style="background:var(--${m})"></span>` : "";
   const magTag = (m) => `<span class="mtag" style="color:var(--${m})">${magDot(m)}${esc(nom(m))}</span>`;
+  // 23/12 : article modifié par un magasin alors que la centrale l'a déjà commandé. c.modif = { le, par, avant, vu }.
+  const MODIF_CHAMPS = [["quantite", "Quantité"], ["produit", "Désignation"], ["reference", "Référence"], ["codeBarres", "Code-barres"], ["marque", "Fournisseur"]];
+  const modifAVoir = (c) => !!(c.modif && !c.modif.vu && c.modif.avant);
+  const modifTxt = (c) => MODIF_CHAMPS.filter(([k]) => k in c.modif.avant).map(([k, l]) => `${l} : ${c.modif.avant[k] || "(vide)"} → ${c[k] || "(vide)"}`).join(" · ");
+  function suivreModif(c, upd) {
+    if (state.route === "centrale" || !pourCentrale(c) || !["commandee", "recue"].includes(c.statut)) return {};
+    const avant = modifAVoir(c) ? { ...c.modif.avant } : {};
+    for (const [k] of MODIF_CHAMPS) {
+      const ancien = k in avant ? avant[k] : (c[k] ?? "");
+      if (String(ancien) === String(upd[k] ?? "")) delete avant[k]; else avant[k] = ancien;
+    }
+    return Object.keys(avant).length ? { modif: { le: upd.majLe, par: state.route, avant, vu: false } } : modifAVoir(c) ? { modif: { ...c.modif, avant: {}, vu: true } } : {};
+  }
   const estManquant = (c) => c.statut === "manquant" || (c.alerteManquant && c.statut === "envoyee");
   const shortId = (id) => id.slice(0, 6).toUpperCase();
   const nom = (m) => state.noms[m] || DEFAULT_NOMS[m] || m;
@@ -509,8 +526,10 @@ details summary { cursor: pointer; font-weight: 600; }
     const v0 = state.vuePrep ? "prep" : state.vueTous ? "tous" : "";
     const nj = r === "centrale" ? jAFaire().length : 0;
     const v = state.vueJournal ? "journal" : v0;
-    const onglets = VOIT_TOUT.includes(r) ? [["", "Mon magasin"], ["tous", "Tous les magasins"], ["prep", "📦 Préparation"]]
-      : JOURNAL_MAGS.includes(r) ? [["", "Mes commandes"], ["journal", "📎 Journal de liaison"]]
+    // Commandes d'autres magasins à traiter : pastille visible depuis tous les onglets (les téléphones restent sur Préparation).
+    const nq = r === "centrale" || !state.loaded ? 0 : aTraiterPar(r).length, pq = nq ? `<span class="jl-n">${nq}</span>` : "";
+    const onglets = VOIT_TOUT.includes(r) ? [["", "Mon magasin" + pq], ["tous", "Tous les magasins"], ["prep", "📦 Préparation"]]
+      : JOURNAL_MAGS.includes(r) ? [["", "Mes commandes" + pq], ["journal", "📎 Journal de liaison"]]
       : r === "centrale" ? [["", "Commandes"], ["journal", `📎 Journal de liaison${nj ? `<span class="jl-n">${nj}</span>` : ""}`]] : null;
     const vues = onglets ? `<div class="tabs">${onglets.map(([k, l]) => `<button class="${v === k ? "on" : ""}" data-act="vue" data-v="${k}">${l}</button>`).join("")}</div>` : "";
     $("#roles").innerHTML = `<span class="who">Connecté : <b>${esc(label)}</b></span>${vues}<button class="ghost" data-act="logout">Se déconnecter</button>`;
@@ -535,7 +554,9 @@ details summary { cursor: pointer; font-weight: 600; }
     const v = (k) => (d[k] != null ? d[k] : c[k] != null ? c[k] : "");
     const marque = v("marque");
     const opts = FOURNISSEURS.some((f) => f.nom === marque) || !marque ? "" : `<option value="${esc(marque)}">${esc(marque)}</option>`;
+    const deja = state.route !== "centrale" && pourCentrale(c) && ["commandee", "recue"].includes(c.statut);
     return `<form id="editform" data-id="${c.id}" class="new" style="background:var(--surface-2);padding:12px;border-radius:8px" autocomplete="off">
+      ${deja ? `<div class="c6" style="color:var(--s-commandee);font-weight:600">La centrale a déjà commandé cet article. Si vous changez l'article ou la quantité, elle sera prévenue.</div>` : ""}
       ${EDIT_FIELDS.map(([k, l, t, req]) => `<div class="f ${k === "produit" || k === "note" ? "c3" : "c2"}"><label class="label" for="e-${k}">${l}${req ? " *" : ""}</label><input id="e-${k}" name="${k}" type="${t}" ${t === "number" ? 'min="1"' : ""} ${req ? "required" : ""} value="${esc(v(k))}"></div>`).join("")}
       <div class="f c2"><label class="label" for="e-marque">Fournisseur *</label><select id="e-marque" name="marque" required>${opts}${FOURNISSEURS.map((f) => `<option value="${esc(f.nom)}" ${f.nom === marque ? "selected" : ""}>${esc(f.nom)}${f.code ? ` (${esc(f.code)})` : ""}</option>`).join("")}</select></div>
       <div class="c6 row"><button class="primary" type="submit" ${state.busy ? "disabled" : ""}>Enregistrer les modifications</button><button type="button" class="ghost" data-act="noedit">Annuler</button></div>
@@ -587,6 +608,8 @@ details summary { cursor: pointer; font-weight: 600; }
 
     let alerts = "";
     if (missing.length) alerts += `<div class="alert bad"><div class="txt"><b>${missing.length} produit${missing.length > 1 ? "s" : ""} manquant${missing.length > 1 ? "s" : ""} à la réception.</b> Prévenez ${missing.length > 1 ? "les clients" : "le client"} : ${missing.map((c) => esc(clientNom(c)) + " (" + esc(c.produit) + ")").join(", ")}.</div><button class="s-manquant" data-act="filter" data-v="manquant">Voir</button></div>`;
+    const muets = mine.filter(sansReponseMag);
+    if (muets.length) alerts += `<div class="alert bad"><div class="txt"><b>${muets.length} commande${muets.length > 1 ? "s" : ""} sans réponse d'un autre magasin.</b> Appelez le magasin, ou passez la commande à la centrale :${muets.map((c) => `<div class="row" style="margin-top:6px"><span>${esc(c.produit)} pour ${esc(clientNom(c))}, demandé à ${esc(nom(c.fournisseurMagasin))} il y a ${joursAttente(c)} jours</span>${ro ? "" : `<button data-act="verscentrale" data-id="${c.id}">Passer à la centrale</button>`}</div>`).join("")}</div></div>`;
     if (arrived.length) alerts += `<div class="alert info"><div class="txt"><b>${arrived.length} commande${arrived.length > 1 ? "s reçues" : " reçue"} à la centrale.</b> Vous pouvez prévenir ${arrived.length > 1 ? "les clients" : "le client"}.</div><button data-act="filter" data-v="recue">Voir</button></div>`;
     if (unseen.length) alerts += `<div class="alert info"><div class="txt"><b>${unseen.length} changement${unseen.length > 1 ? "s" : ""} de statut</b> depuis votre dernière visite (encadré${unseen.length > 1 ? "s" : ""} en bleu ci-dessous).</div>${ro ? "" : `<button data-act="seenall">Tout marquer comme vu</button>`}</div>`;
 
@@ -595,7 +618,7 @@ details summary { cursor: pointer; font-weight: 600; }
         <div class="row spread"><h2>Commandes des autres magasins <span class="count">${questions.length}</span></h2>${"Notification" in window && Notification.permission === "default" ? `<button class="ghost" data-act="notifs">Activer les notifications</button>` : ""}</div>
         <p class="muted" style="margin:0;font-size:.88rem">Ces magasins vous ont envoyé la commande. Si vous avez l'article, envoyez-le et appuyez sur « Je l'envoie ». Sinon, passez la commande à la centrale.</p>
         <div class="lines" style="border:1px solid var(--line);border-radius:8px">${questions.map((c) => `<div class="line" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr) 60px auto">
-          <div style="min-width:0"><b>${esc(nom(c.magasin))}</b><div class="muted" style="font-size:.82rem">le ${fmt(c.creeLe)}${c.vendeur ? " · " + esc(c.vendeur) : ""}</div></div>
+          <div style="min-width:0"><b>${esc(nom(c.magasin))}</b><div class="muted" style="font-size:.82rem">le ${fmt(c.creeLe)}${c.vendeur ? " · " + esc(c.vendeur) : ""}</div>${sansReponseMag(c) ? `<div style="font-size:.78rem;color:var(--s-manquant);font-weight:600">Attend votre réponse depuis ${joursAttente(c)} jours</div>` : ""}</div>
           <div style="min-width:0"><span class="prod">${esc(c.produit)}</span> <span class="ref">${esc(c.reference)}</span> ${c.codeBarres ? `<span class="ref" title="Code-barres">▥ ${esc(c.codeBarres)}</span>` : ""}<div class="muted" style="font-size:.82rem">${esc(c.marque)} · client ${esc(clientNom(c))}</div>${c.note ? `<div class="muted" style="font-size:.82rem">${esc(c.note)}</div>` : ""}</div>
           <div class="qte">× ${esc(c.quantite || 1)}</div>
           <div class="acts"><button class="s-recue" data-act="oui" data-id="${c.id}">Je l'envoie</button><button data-act="non" data-id="${c.id}">Pas en stock → centrale</button></div>
@@ -733,9 +756,11 @@ details summary { cursor: pointer; font-weight: 600; }
     const counts = Object.fromEntries(Object.keys(ST).map((k) => [k, all.filter((c) => (k === "manquant" ? estManquant(c) : c.statut === k)).length]));
     const q = state.cSearch.toLowerCase();
     const late = all.filter(enRetard);
-    let list = all.filter((c) => (state.cFilter === "toutes" || (state.cFilter === "retard" ? enRetard(c) : state.cFilter === "manquant" ? estManquant(c) : c.statut === state.cFilter)));
+    const modifs = all.filter(modifAVoir), muets = state.commandes.filter((c) => !c.journaliere && sansReponseMag(c));
+    if (state.cFilter === "modif" && !modifs.length) state.cFilter = "envoyee";
+    let list = all.filter((c) => (state.cFilter === "toutes" || (state.cFilter === "modif" ? modifAVoir(c) : state.cFilter === "retard" ? enRetard(c) : state.cFilter === "manquant" ? estManquant(c) : c.statut === state.cFilter)));
     if (q) list = list.filter((c) => [clientNom(c), c.produit, c.reference, c.codeBarres, c.marque, nom(c.magasin)].some((v) => String(v || "").toLowerCase().includes(q)));
-    exportList = list; exportLabel = (state.cFilter === "toutes" ? "Tous statuts" : state.cFilter === "retard" ? "En retard" : ({ envoyee: "À commander", commandee: "Commandées", recue: "Reçues", manquant: "Manquantes" })[state.cFilter] || "") + (q ? " · recherche « " + state.cSearch + " »" : "");
+    exportList = list; exportLabel = (state.cFilter === "toutes" ? "Tous statuts" : state.cFilter === "modif" ? "Modifiées après commande" : state.cFilter === "retard" ? "En retard" : ({ envoyee: "À commander", commandee: "Commandées", recue: "Reçues", manquant: "Manquantes" })[state.cFilter] || "") + (q ? " · recherche « " + state.cSearch + " »" : "");
     const xBrands = [...new Set(list.map((c) => brandKey(c.marque) || "(SANS MARQUE)"))].sort((a, b) => a.localeCompare(b, "fr"));
     if (state.xFour && !xBrands.includes(state.xFour)) state.xFour = "";
     const groups = new Map();
@@ -750,6 +775,8 @@ details summary { cursor: pointer; font-weight: 600; }
     return `
       <div class="row spread"><h1>${lecture ? "Tous les magasins" : "Centrale d'achat"}</h1><span class="status-line">${all.length} commande${all.length > 1 ? "s" : ""} des ${MAGS.length} magasins</span></div>
       ${late.length ? `<div class="alert bad"><div class="txt"><b>${late.length} commande${late.length > 1 ? "s" : ""} pas encore commandée${late.length > 1 ? "s" : ""} après ${RETARD_JOURS} jours.</b> ${late.slice(0, 5).map((c) => esc(c.marque) + " pour " + esc(nom(c.magasin)) + " (" + ageJours(c) + " j)").join(", ")}${late.length > 5 ? "…" : ""}</div><button class="s-manquant" data-act="cfilter" data-v="retard">${state.cFilter === "retard" ? "Affichées ci-dessous" : "Voir les retards"}</button></div>` : ""}
+      ${modifs.length ? `<div class="alert bad"><div class="txt"><b>${modifs.length} article${modifs.length > 1 ? "s modifiés" : " modifié"} par un magasin après la commande.</b> ${modifs.slice(0, 5).map((c) => esc(nom(c.magasin)) + ", " + esc(c.produit) + " (" + esc(modifTxt(c)) + ")").join(" ; ")}${modifs.length > 5 ? "…" : ""}</div><button class="s-manquant" data-act="cfilter" data-v="modif">${state.cFilter === "modif" ? "Affichés ci-dessous" : "Voir"}</button></div>` : ""}
+      ${muets.length ? `<div class="alert info"><div class="txt"><b>${muets.length} commande${muets.length > 1 ? "s" : ""} entre magasins sans réponse.</b> ${muets.slice(0, 5).map((c) => esc(nom(c.magasin)) + " attend " + esc(nom(c.fournisseurMagasin)) + " depuis " + joursAttente(c) + " j : " + esc(c.produit)).join(" ; ")}${muets.length > 5 ? "…" : ""}</div></div>` : ""}
       <div class="stats">${STAT_KEYS.map((k) => `<button class="stat ${state.cFilter === k ? "on" : ""}" data-act="cfilter" data-v="${k}"><span class="label">${labels[k]}</span><span class="v" style="color:var(--s-${k})">${counts[k]}</span></button>`).join("")}</div>
       <div class="row spread">
         <div class="row">
@@ -782,18 +809,21 @@ details summary { cursor: pointer; font-weight: 600; }
       }
       return [...m.values()].map((r) => ({ ...r, detail: MAGS.filter((x) => r.mags[x]).map((x) => nom(x) + " " + r.mags[x]).join(", ") }));
     };
+    // 23/12 : « À commander » ne compte que ce qui reste à commander. Pour une liste sans rien à commander (Commandées, Reçues…), total de la liste.
+    const seulACommander = rows.some((c) => c.statut === "envoyee");
+    const aTotaliser = (items) => (seulACommander ? items.filter((c) => c.statut === "envoyee") : items);
     const ligne = (c) => ({ fournisseur: brandKey(c.marque) || "(SANS MARQUE)", code: FOURN_CODE[brandKey(c.marque)] || c.codeFournisseur || "", magasin: nom(c.magasin), reference: c.reference || "", codeBarres: c.codeBarres || "", produit: c.produit || "", qte: Number(c.quantite) || 1, client: clientNom(c), telephone: c.telephone || "", vendeur: c.vendeur || "", date: c.dateCommande ? fmtDay(c.dateCommande) : fmt(c.creeLe), statut: estManquant(c) ? "Manquant" : (ST[c.statut] || {}).l || c.statut, note: c.note || "", numero: shortId(c.id) });
     const nomFichier = (ext) => "commandes-" + (four ? four.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "tous-fournisseurs") + "-" + today() + "." + ext;
-    return { rows, byFour, recap, ligne, nomFichier, four };
+    return { rows, byFour, recap, ligne, nomFichier, four, seulACommander, aTotaliser };
   }
   async function exporterExcel() {
     await loadScript("lib/xlsx.mini.min.js");
-    const { rows, byFour, recap, ligne, nomFichier } = exportData();
+    const { rows, byFour, recap, ligne, nomFichier, seulACommander, aTotaliser } = exportData();
     const wb = XLSX.utils.book_new();
     const recapRows = [];
-    for (const [k, items] of byFour) for (const r of recap(items)) recapRows.push({ "Fournisseur": k, "Code fourn.": FOURN_CODE[k] || "", "Réf. fournisseur": r.reference, "Code-barres": r.codeBarres, "Désignation": r.produit, "Quantité totale": r.qte, "Par magasin": r.detail });
+    for (const [k, items] of byFour) for (const r of recap(aTotaliser(items))) recapRows.push({ "Fournisseur": k, "Code fourn.": FOURN_CODE[k] || "", "Réf. fournisseur": r.reference, "Code-barres": r.codeBarres, "Désignation": r.produit, [seulACommander ? "Quantité à commander" : "Quantité totale"]: r.qte, "Par magasin": r.detail });
     const ws1 = XLSX.utils.json_to_sheet(recapRows); ws1["!cols"] = [{ wch: 26 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 48 }, { wch: 10 }, { wch: 40 }];
-    XLSX.utils.book_append_sheet(wb, ws1, "À commander (total)");
+    XLSX.utils.book_append_sheet(wb, ws1, seulACommander ? "À commander (total)" : "Total par article");
     const det = rows.map(ligne).map((l) => ({ "Fournisseur": l.fournisseur, "Code fourn.": l.code, "Magasin": l.magasin, "Réf. fournisseur": l.reference, "Code-barres": l.codeBarres, "Désignation": l.produit, "Quantité": l.qte, "Client": l.client, "Téléphone": l.telephone, "Vendeur": l.vendeur, "Date commande": l.date, "Statut": l.statut, "Remarque": l.note, "N°": l.numero }));
     const ws2 = XLSX.utils.json_to_sheet(det); ws2["!cols"] = [{ wch: 26 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 48 }, { wch: 9 }, { wch: 26 }, { wch: 16 }, { wch: 12 }, { wch: 13 }, { wch: 14 }, { wch: 30 }, { wch: 9 }];
     XLSX.utils.book_append_sheet(wb, ws2, "Détail par magasin");
@@ -801,16 +831,17 @@ details summary { cursor: pointer; font-weight: 600; }
   }
   async function exporterPdf() {
     await loadScript("lib/jspdf.umd.min.js"); await loadScript("lib/jspdf.plugin.autotable.min.js");
-    const { byFour, recap, ligne, nomFichier } = exportData();
+    const { byFour, recap, ligne, nomFichier, seulACommander, aTotaliser } = exportData();
     const doc = new window.jspdf.jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
     const COUL = { m1: [37, 99, 235], m2: [22, 163, 74], m3: [234, 88, 12], m4: [147, 51, 234] };
     let first = true;
     for (const [k, items] of byFour) {
       if (!first) doc.addPage(); first = false;
+      const total = recap(aTotaliser(items));
       const qte = items.reduce((s, c) => s + (Number(c.quantite) || 1), 0);
       doc.setFontSize(15); doc.text(k + (FOURN_CODE[k] ? "  (" + FOURN_CODE[k] + ")" : ""), 14, 15);
       doc.setFontSize(9); doc.setTextColor(90); doc.text(items.length + " ligne(s) · " + qte + " article(s) · " + exportLabel + " · exporté le " + new Date().toLocaleString("fr-FR"), 14, 21); doc.setTextColor(0);
-      doc.autoTable({ startY: 25, head: [["Réf. fournisseur", "Code-barres", "Désignation", "Qté totale", "Par magasin"]], body: recap(items).map((r) => [r.reference, r.codeBarres, r.produit, r.qte, r.detail]), styles: { fontSize: 8.5 }, headStyles: { fillColor: [31, 95, 139] }, columnStyles: { 3: { halign: "center", fontStyle: "bold" } }, margin: { left: 14, right: 14 } });
+      doc.autoTable({ startY: 25, head: [["Réf. fournisseur", "Code-barres", "Désignation", seulACommander ? "À commander" : "Qté totale", "Par magasin"]], body: total.length ? total.map((r) => [r.reference, r.codeBarres, r.produit, r.qte, r.detail]) : [["", "", "Rien à commander", "", ""]], styles: { fontSize: 8.5 }, headStyles: { fillColor: [31, 95, 139] }, columnStyles: { 3: { halign: "center", fontStyle: "bold" } }, margin: { left: 14, right: 14 } });
       doc.setFontSize(11); doc.text("Détail par magasin", 14, doc.lastAutoTable.finalY + 9);
       doc.autoTable({ startY: doc.lastAutoTable.finalY + 12, head: [["Magasin", "Client", "Téléphone", "Vendeur", "Date", "Réf.", "Désignation", "Qté", "Statut"]], body: items.map((c) => { const l = ligne(c); return [l.magasin, l.client, l.telephone, l.vendeur, l.date, l.reference || l.codeBarres, l.produit, l.qte, l.statut]; }), styles: { fontSize: 8 }, headStyles: { fillColor: [60, 70, 80] }, columnStyles: { 7: { halign: "center" } }, margin: { left: 14, right: 14 },
         didParseCell: (d) => { if (d.section === "body" && d.column.index === 0) { const c = items[d.row.index]; if (c && COUL[c.magasin]) { d.cell.styles.textColor = COUL[c.magasin]; d.cell.styles.fontStyle = "bold"; } } } });
@@ -842,6 +873,7 @@ details summary { cursor: pointer; font-weight: 600; }
   function centralLine(c, ro) {
     const acts = [];
     if (!ro) {
+      if (modifAVoir(c) && state.route === "centrale") acts.push(`<button class="s-manquant" data-act="modifvu" data-id="${c.id}">Modification vue</button>`);
       if (c.statut === "envoyee") acts.push(`<button class="s-commandee" data-act="st" data-v="commandee" data-id="${c.id}">Commandée</button>`);
       if (c.statut === "commandee") acts.push(`<button class="s-recue" data-act="st" data-v="recue" data-id="${c.id}">Reçue</button><button class="s-manquant" data-act="askmissing" data-id="${c.id}">Manquant</button>`);
       if (c.statut === "manquant") acts.push(`<button class="s-commandee" data-act="recommander" data-id="${c.id}">À commander</button><button class="s-recue" data-act="st" data-v="recue" data-id="${c.id}">Finalement reçue</button>`);
@@ -853,7 +885,7 @@ details summary { cursor: pointer; font-weight: 600; }
     return `<div class="line" style="border-left:4px solid var(--${c.magasin})">
       <div>${!ro && c.statut === "envoyee" ? `<input type="checkbox" aria-label="Sélectionner" data-act="sel" data-id="${c.id}" ${state.selected.has(c.id) ? "checked" : ""}>` : ""}</div>
       <div style="min-width:0">${otherSide}<div class="muted" style="font-size:.82rem">${esc(clientNom(c))}${c.telephone ? " · " + esc(c.telephone) : ""}${c.vendeur ? " · vendeur " + esc(c.vendeur) : ""} · ${c.dateCommande ? fmtDay(c.dateCommande) : fmt(c.creeLe)}</div></div>
-      <div class="c-prod" style="min-width:0"><span class="prod">${esc(c.produit)}</span> ${c.reference ? `<span class="ref">${esc(c.reference)}</span>` : ""} ${c.codeBarres ? `<span class="ref" title="Code-barres">▥ ${esc(c.codeBarres)}</span>` : ""}${c.note ? `<div class="muted" style="font-size:.82rem">${esc(c.note)}</div>` : ""}${c.noteCentrale ? `<div style="font-size:.82rem;color:var(--s-manquant)">${esc(c.noteCentrale)}</div>` : ""}${enReliquat(c) ? `<div style="font-size:.82rem;color:var(--s-commandee);font-weight:600">${esc(reliquatTxt(c))}</div>` : ""}</div>
+      <div class="c-prod" style="min-width:0"><span class="prod">${esc(c.produit)}</span> ${c.reference ? `<span class="ref">${esc(c.reference)}</span>` : ""} ${c.codeBarres ? `<span class="ref" title="Code-barres">▥ ${esc(c.codeBarres)}</span>` : ""}${c.note ? `<div class="muted" style="font-size:.82rem">${esc(c.note)}</div>` : ""}${c.noteCentrale ? `<div style="font-size:.82rem;color:var(--s-manquant)">${esc(c.noteCentrale)}</div>` : ""}${modifAVoir(c) ? `<div style="font-size:.82rem;color:var(--s-manquant);font-weight:700">⚠ Modifié par ${esc(nom(c.modif.par))} le ${esc(fmt(c.modif.le))} · ${esc(modifTxt(c))}</div>` : ""}${enReliquat(c) ? `<div style="font-size:.82rem;color:var(--s-commandee);font-weight:600">${esc(reliquatTxt(c))}</div>` : ""}</div>
       <div class="c-qte qte">× ${esc(c.quantite || 1)}</div>
       <div class="c-st">${pill(c.statut, c)}${enRetard(c) ? `<div style="font-size:.75rem;margin-top:3px;color:var(--s-manquant);font-weight:600">En retard : ${ageJours(c)} jours</div>` : ""}${c.statut !== "envoyee" && c.vuParMagasin === false ? `<div class="muted" style="font-size:.75rem;margin-top:3px">pas encore vu par le magasin</div>` : ""}</div>
       <div class="acts">${acts.join("")}</div>
@@ -1196,7 +1228,8 @@ details summary { cursor: pointer; font-weight: 600; }
       upd.codeFournisseur = FOURN_CODE[upd.marque] || "";
       upd.majLe = new Date().toISOString();
       state.editId = null; state.editDraft = {};
-      guard(() => state.db.collection("commandes").doc(c.id).update(upd), "Commande modifiée");
+      const suivi = suivreModif(c, upd);
+      guard(() => state.db.collection("commandes").doc(c.id).update({ ...upd, ...suivi }), suivi.modif && !suivi.modif.vu ? "Commande modifiée : la centrale est prévenue" : "Commande modifiée");
     } else if (f.id === "vendeurs-form") {
       const v = norm(state.vNew); if (!v) return;
       state.vNew = "";
@@ -1222,7 +1255,7 @@ details summary { cursor: pointer; font-weight: 600; }
       case "jfilter": state.jFilter = b.dataset.v; render(); break;
       case "jaskdel": state.jDel = id; render(); break;
       case "jnodel": state.jDel = null; render(); break;
-      case "jdel": { const j = jById(id); state.jDel = null; if (j) guard(() => supprimerFichier(j), "Fichier supprimé"); break; }
+      case "jdel": { const j = jById(id); state.jDel = null; if (j) guard(() => supprimerFichier(j), j.lignes && state.route !== "centrale" ? "Envoi annulé : les articles sont retirés de la préparation" : "Fichier supprimé"); break; }
       case "jclear": state.jFile = null; state.jAna = null; render(); break;
       case "jtous": if (state.jAna && state.jAna.arts) { const v = !state.jAna.arts.every((a) => a.ok); state.jAna.arts.forEach((a) => (a.ok = v)); render(); } break;
       case "jpick": { const i = $("#jl-file"); i.value = ""; i.click(); break; }
@@ -1233,6 +1266,7 @@ details summary { cursor: pointer; font-weight: 600; }
       case "notifs": try { Notification.requestPermission().then(() => render()); } catch {} break;
       case "oui": if (c && c.statut === "envoyee" && c.fournisseurMagasin === state.route) guard(() => changeStatus(c, "commandee", { noteCentrale: "Envoyé par " + nom(state.route) + "." }), nom(c.magasin) + " est prévenu que vous l'envoyez"); break;
       case "non": if (c && c.statut === "envoyee" && c.fournisseurMagasin === state.route) guard(() => state.db.collection("commandes").doc(c.id).update({ fournisseurMagasin: "", majLe: new Date().toISOString(), vuParMagasin: false, noteCentrale: "Pas en stock chez " + nom(state.route) + " : envoyée à la centrale." }), "Commande passée à la centrale"); break;
+      case "verscentrale": if (c && c.magasin === state.route && c.statut === "envoyee" && c.fournisseurMagasin) guard(() => state.db.collection("commandes").doc(c.id).update({ fournisseurMagasin: "", majLe: new Date().toISOString(), noteCentrale: "Sans réponse de " + nom(c.fournisseurMagasin) + " : envoyée à la centrale." }), "Commande passée à la centrale"); break;
       case "tocentrale": if (c && c.statut === "demande") guard(() => changeStatus(c, "envoyee", { vuParMagasin: true, noteCentrale: "" }), "Commande envoyée à la centrale"); break;
       case "logout": state.auth.signOut(); break;
       case "filter": state.magFilter = b.dataset.v; render(); break;
@@ -1265,6 +1299,7 @@ details summary { cursor: pointer; font-weight: 600; }
       case "nomissing": state.missingFor = null; render(); break;
       case "askdon": state.donFor = id; state.missingFor = null; render(); setTimeout(() => { const i = $("#don-qte"); if (i) { i.focus(); i.select(); } }, 0); break;
       case "nodon": state.donFor = null; render(); break;
+      case "modifvu": if (c && c.modif) guard(() => state.db.collection("commandes").doc(c.id).update({ modif: { ...c.modif, vu: true } }), "Noté : modification vue"); break;
       case "revert": if (c) guard(() => revert(c), "Statut précédent rétabli"); break;
       case "bulk": {
         const k = b.dataset.k;
@@ -1299,6 +1334,14 @@ details summary { cursor: pointer; font-weight: 600; }
     if (!f.size) return "Ce fichier est vide.";
     return "";
   }
+  // 23/12 : même fichier (nom et taille) ou même numéro de commande déjà envoyé par ce magasin.
+  function jDejaEnvoye() {
+    const f = state.jFile, num = (state.jAna && state.jAna.numero) || ""; if (!f) return null;
+    return state.journal.find((j) => j.magasin === state.route && ((num && j.numero === num) || (j.nomFichier === f.name.slice(0, 200) && j.taille === f.size))) || null;
+  }
+  const jLignes = (j) => state.commandes.filter((c) => c.journal === j.id && c.journaliere && !c.annule);
+  // Le magasin peut annuler un envoi tant que Colomiers n'a rien mis dans le colis.
+  const jAnnulable = (j) => j.magasin === state.route && !!j.lignes && !j.vuCentrale && !j.traite && !j.prepare && jLignes(j).every((c) => !c.colisLe && !Number(c.prepN) && !Number(c.envoyeN));
   function b64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
   async function envoyerFichier() {
     const f = state.jFile, r = state.route;
@@ -1346,6 +1389,12 @@ details summary { cursor: pointer; font-weight: 600; }
   }
   async function supprimerFichier(j) {
     const batch = state.db.batch();
+    if (j.lignes && state.route !== "centrale") {
+      if (!jAnnulable(j)) throw new Error("Colomiers a déjà commencé la préparation");
+      // Un magasin ne peut pas supprimer des lignes « reçues » (règles Firestore) : elles sont marquées annulées et masquées.
+      const le = new Date().toISOString();
+      jLignes(j).forEach((c) => batch.update(state.db.collection("commandes").doc(c.id), { annule: true, annuleLe: le }));
+    }
     for (let i = 0; i < (j.morceaux || 1); i++) batch.delete(state.db.collection("journalMorceaux").doc(j.id + "_" + i));
     batch.delete(state.db.collection("journal").doc(j.id));
     await batch.commit();
@@ -1356,11 +1405,12 @@ details summary { cursor: pointer; font-weight: 600; }
   }
   function jItem(j, opts = {}) {
     const r = state.route, t = jType(j.nomFichier);
-    const peutSuppr = r === "centrale" || (j.magasin === r && !j.vuCentrale && !j.traite && !j.prepare && !j.lignes);
+    const annulable = r !== "centrale" && jAnnulable(j);
+    const peutSuppr = annulable || r === "centrale" || (j.magasin === r && !j.vuCentrale && !j.traite && !j.prepare && !j.lignes);
     const acts = [`<button class="primary" data-act="jopen" data-id="${j.id}">Ouvrir</button>`];
     if (r === "centrale") acts.push(j.traite ? `<button class="ghost" data-act="jtraite" data-id="${j.id}" data-v="0">Remettre à traiter</button>` : `<button class="s-recue" data-act="jtraite" data-id="${j.id}">✓ Commande passée</button>`);
     if (opts.prep && !j.lignes) acts.push(j.prepare ? `<button class="ghost" data-act="jprep" data-id="${j.id}" data-v="0">Remettre à préparer</button>` : `<button class="s-recue" data-act="jprep" data-id="${j.id}">✓ Préparé</button>`);
-    if (peutSuppr) acts.push(state.jDel === j.id ? `<button class="s-manquant" data-act="jdel" data-id="${j.id}">Oui, supprimer</button><button class="ghost" data-act="jnodel">Non</button>` : `<button class="ghost" data-act="jaskdel" data-id="${j.id}">Supprimer</button>`);
+    if (peutSuppr) acts.push(state.jDel === j.id ? `<button class="s-manquant" data-act="jdel" data-id="${j.id}">${annulable ? "Oui, annuler l'envoi" : "Oui, supprimer"}</button><button class="ghost" data-act="jnodel">Non</button>` : `<button class="ghost" data-act="jaskdel" data-id="${j.id}">${annulable ? "Annuler l'envoi" : "Supprimer"}</button>`);
     return `<div class="jl-item ${r === "centrale" && !j.vuCentrale ? "neuf" : ""}">
       <div class="jl-ico ${t}">${t === "pdf" ? "PDF" : t === "xls" ? "XLS" : "FICH"}</div>
       <div style="min-width:0">
@@ -1384,7 +1434,7 @@ details summary { cursor: pointer; font-weight: 600; }
         ${list.length ? `<div class="jl-list">${list.map((j) => jItem(j, { mag: true })).join("")}</div>` : `<div class="empty"><h3>${state.jFilter === "tout" ? "Aucun fichier reçu" : "Rien à traiter"}</h3><p>Les fichiers envoyés par les magasins arrivent ici.</p></div>`}`;
     }
     const f = state.jFile;
-    const mine = state.journal;
+    const mine = state.journal, deja = state.busy ? null : jDejaEnvoye();
     return `<div class="row spread"><h1>Journal de liaison</h1></div>
       <form id="jl-form" class="panel" style="display:grid;gap:12px" autocomplete="off">
         <h2>Envoyer un fichier de commande</h2>
@@ -1392,8 +1442,9 @@ details summary { cursor: pointer; font-weight: 600; }
         ${f ? `<div class="jl-item"><div class="jl-ico ${jType(f.name)}">${jType(f.name) === "pdf" ? "PDF" : "XLS"}</div><div style="min-width:0"><div class="fn">${esc(f.name)}</div><small>${jTaille(f.size)}</small></div><div class="acts"><button type="button" class="ghost" data-act="jclear">Changer</button></div></div>`
           : `<button type="button" class="jl-drop" data-act="jpick"><span style="font-size:1.8rem">📎</span><b>Choisir un fichier PDF ou Excel</b><span class="muted">sur l'iPad : « Parcourir » puis le fichier</span></button>`}
         ${f ? jAnaPanel() : ""}
+        ${deja ? `<div class="alert bad"><div class="txt"><b>${deja.numero && state.jAna && deja.numero === state.jAna.numero ? "La commande n° " + esc(deja.numero) : "Ce fichier"} a déjà été envoyé${deja.numero && state.jAna && deja.numero === state.jAna.numero ? "e" : ""} le ${esc(fmt(deja.envoyeLe))}.</b> Si vous l'envoyez encore, tous les articles seront en double dans la préparation.</div></div>` : ""}
         <div style="display:grid;gap:4px"><label class="label" for="jl-msg">Message (facultatif)</label><textarea id="jl-msg" rows="2" maxlength="1000" placeholder="Ex. : commande L'Oréal de la semaine, urgent pour jeudi"></textarea></div>
-        <div class="row"><button class="primary" type="submit" ${!f || state.busy || (state.jAna && state.jAna.etat === "lecture") ? "disabled" : ""}>${state.busy ? "Envoi…" : jNbOk() ? `Envoyer (${jNbOk()} article${jNbOk() > 1 ? "s" : ""})` : "Envoyer"}</button></div>
+        <div class="row"><button class="primary" type="submit" ${!f || state.busy || (state.jAna && state.jAna.etat === "lecture") ? "disabled" : ""}>${state.busy ? "Envoi…" : jNbOk() ? `${deja ? "Envoyer quand même" : "Envoyer"} (${jNbOk()} article${jNbOk() > 1 ? "s" : ""})` : deja ? "Envoyer quand même" : "Envoyer"}</button>${deja ? `<button type="button" class="ghost" data-act="jclear">Ne pas envoyer</button>` : ""}</div>
       </form>
       <h2>Fichiers envoyés</h2>
       ${mine.length ? `<div class="jl-list">${mine.map((j) => jItem(j)).join("")}</div>` : `<div class="empty"><h3>Aucun fichier envoyé</h3><p>Vos envois apparaîtront ici, avec leur suivi.</p></div>`}`;
@@ -1529,7 +1580,7 @@ details summary { cursor: pointer; font-weight: 600; }
   // Les commandes prévenues avant cette correction (sans prevenuLe) restent rangées, sauf un reliquat encore dû.
   // Pour Colomiers lui-même (pas de colis à envoyer), prévenir le client suffit toujours à sortir l'article de la liste.
   const sortieParPrevenu = (c) => c.clientPrevenu && (VOIT_TOUT.includes(c.magasin) || (!c.prevenuLe && !enReliquat(c)));
-  const aPreparer = (m) => state.commandes.filter((c) => (!m || c.magasin === m) && pourCentrale(c) && !c.colisLe && !sortieParPrevenu(c) && (c.statut === "recue" || c.statut === "commandee"));
+  const aPreparer = (m) => state.commandes.filter((c) => (!m || c.magasin === m) && pourCentrale(c) && !c.annule && !c.colisLe && !sortieParPrevenu(c) && (c.statut === "recue" || c.statut === "commandee"));
   const dansColis = (c) => prepN(c) >= resteQ(c);
   const arrive = (c) => (c.statut === "recue" && !enReliquat(c)) || prepN(c) > 0;
   const triPrep = (a, b) => brandKey(a.marque).localeCompare(brandKey(b.marque), "fr") || String(a.produit).localeCompare(String(b.produit), "fr") || String(a.dateCommande || a.creeLe).localeCompare(String(b.dateCommande || b.creeLe));
@@ -1564,8 +1615,10 @@ details summary { cursor: pointer; font-weight: 600; }
           return;
         }
         const n = prepN(c), env = envoyeN(c) + n, colis = [...(Array.isArray(c.colis) ? c.colis : []), { le: now, n }];
+        // 23/12 : un article parti en entier avant d'être marqué « Reçue » le devient (recuParColis permet à « Rouvrir » de revenir en arrière).
+        const recu = env >= qte(c) && c.statut === "commandee" ? { statut: "recue", recuParColis: now, majLe: now, vuParMagasin: false, clientPrevenu: false, alerteManquant: false, noteCentrale: "", historique: [...(Array.isArray(c.historique) ? c.historique : []), { statut: "recue", le: now }] } : {};
         // Tout est parti : la commande quitte la préparation. Sinon le manquant reste en reliquat.
-        batch.update(state.db.collection("commandes").doc(c.id), env >= qte(c) ? { colisLe: now, envoyeN: env, prepN: 0, colis } : { envoyeN: env, prepN: 0, colis, prepLe: now });
+        batch.update(state.db.collection("commandes").doc(c.id), env >= qte(c) ? { colisLe: now, envoyeN: env, prepN: 0, colis, ...recu } : { envoyeN: env, prepN: 0, colis, prepLe: now });
       });
       await batch.commit();
     }, `Colis ${nom(m)} terminé : ${its.length} ligne${its.length > 1 ? "s" : ""}${nbRel ? ` · ${nbRel} en reliquat` : ""}`);
@@ -1579,6 +1632,10 @@ details summary { cursor: pointer; font-weight: 600; }
         const ent = colisDe(c).find((x) => x.le === le) || { n: 0 }, n = Number(ent.n) || 0;
         const d = { colis: colisDe(c).filter((x) => x.le !== le), envoyeN: Math.max(0, envoyeN(c) - n), prepN: n };
         if (c.colisLe) d.colisLe = firebase.firestore.FieldValue.delete();
+        if (c.recuParColis === le) {
+          d.recuParColis = firebase.firestore.FieldValue.delete();
+          if (c.statut === "recue") Object.assign(d, { statut: "commandee", majLe: new Date().toISOString(), vuParMagasin: false, clientPrevenu: false, historique: (Array.isArray(c.historique) ? c.historique : []).slice(0, -1) });
+        }
         if (c.journaliere && c.reliquatId && c.reliquatLe === le) { const rq = state.commandes.find((x) => x.id === c.reliquatId); if (!rq || rq.statut === "envoyee") { batch.delete(state.db.collection("commandes").doc(c.reliquatId)); d.reliquatId = firebase.firestore.FieldValue.delete(); d.reliquatLe = firebase.firestore.FieldValue.delete(); } }
         batch.update(state.db.collection("commandes").doc(c.id), d);
       });
@@ -1755,7 +1812,7 @@ details summary { cursor: pointer; font-weight: 600; }
   window.addEventListener("popstate", () => { if (document.getElementById("scanner")) fermerScanner(); });
 
   // Mise à jour automatique : si une nouvelle version est en ligne, la page se recharge (contourne le cache de l'iPad).
-  const VERSION = "20261222145902";
+  const VERSION = "20261223130709";
   async function verifierVersion() {
     try {
       const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
